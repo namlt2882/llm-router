@@ -32,6 +32,8 @@ import { updateProviderCredentials, checkAndRefreshToken } from "../services/tok
 import { getProjectIdForConnection } from "open-sse/services/projectId.js";
 import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels } from "../services/keyAccess.js";
+// Fork patch #4: re-pin a conversation to the account that just served it.
+import { pinSession } from "../services/sessionPin.js";
 import { resolveSmartChoice } from "../services/systemoneRouter.js";
 import { detectClientTool } from "open-sse/utils/clientDetector.js";
 import { CLAUDE_COMPACT_HEADER, CLAUDE_COMPACT_TRIGGERS, isValidClaudeCompactModel } from "@/shared/constants/cliTools.js";
@@ -249,7 +251,7 @@ async function handleChatCombo(body, modelStr, comboModels, context) {
 }
 
 async function handleSingleModelChat(body, modelStr, context, requestedModel = null) {
-  const { clientRawRequest, request, apiKey, comboLookup, path } = context;
+  const { clientRawRequest, request, apiKey, comboLookup, path, sessionId } = context;
   if (path?.has(modelStr)) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Circular combo reference");
   if (comboLookup && Object.hasOwn(comboLookup, modelStr) && !modelStr.includes("/")) {
     return handleChatCombo(body, modelStr, comboLookup[modelStr], context);
@@ -276,7 +278,11 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
   let lastHeaders = null;
 
   while (true) {
-    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestedModel: requestedModel || model });
+    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, {
+      requestedModel: requestedModel || model,
+      // Fork patch #4: keep this conversation on one account while it is up.
+      sessionId,
+    });
 
     // All accounts unavailable
     if (!credentials || credentials.allRateLimited) {
@@ -355,6 +361,9 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
         });
       },
       onRequestSuccess: async () => {
+        // Fork patch #4: the account that just succeeded becomes this
+        // conversation's affinity target for the next turn.
+        if (sessionId) pinSession(provider, sessionId, credentials.connectionId);
         await clearAccountError(credentials.connectionId, credentials, model);
         // "Consecutive" strikes: a success clears the breaker for this pair.
         clearAntigravityStrikes(credentials.connectionId, model);
