@@ -19,6 +19,9 @@ import { supportsGrokCliReasoningEffort } from "../config/grokCli.js";
 import { buildRequestDetail, extractRequestConfig } from "./chatCore/requestDetail.js";
 import { handleForcedSSEToJson } from "./chatCore/sseToJsonHandler.js";
 import { handleNonStreamingResponse } from "./chatCore/nonStreamingHandler.js";
+// Fork patch #5: free the per-account in-flight slot wherever the pending-request
+// counter is decremented.
+import { releaseAccountSlot } from "@/sse/services/accountInflight.js";
 import { handleStreamingResponse, buildOnStreamComplete } from "./chatCore/streamingHandler.js";
 import { detectClientTool, isNativePassthrough } from "../utils/clientDetector.js";
 import { dedupeTools } from "../utils/toolDeduper.js";
@@ -217,6 +220,7 @@ export async function handleChatCore({ body, modelInfo, credentials, accountChan
       throw error;
     }
     if (!translatedBody) {
+      releaseAccountSlot(connectionId);
       return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Failed to translate request for ${sourceFormat} → ${targetFormat}`);
     }
     toolNameMap = translatedBody._toolNameMap;
@@ -361,7 +365,17 @@ export async function handleChatCore({ body, modelInfo, credentials, accountChan
 
   const executor = getExecutor(provider);
   const pending = trackPendingRequest(model, provider, connectionId, true);
-  const trackDone = () => pending?.finish();
+  // Fork patch #5: release the account slot once, together with the pending entry.
+  let slotReleased = false;
+  const releaseSlot = () => {
+    if (slotReleased) return;
+    slotReleased = true;
+    releaseAccountSlot(connectionId);
+  };
+  const trackDone = () => {
+    pending?.finish();
+    releaseSlot();
+  };
   appendRequestLog({ model, provider, connectionId, status: "PENDING" }).catch(() => { });
 
   const msgCount = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || translatedBody.request?.contents?.length || 0;
@@ -444,6 +458,7 @@ export async function handleChatCore({ body, modelInfo, credentials, accountChan
     reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
   } catch (error) {
     pending?.finish(true);
+    releaseSlot();
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
       provider, model, connectionId,
@@ -521,7 +536,7 @@ export async function handleChatCore({ body, modelInfo, credentials, accountChan
   // Provider returned error
   if (!providerResponse.ok) {
     const { statusCode, message, resetsAtMs } = await parseUpstreamError(providerResponse, executor)
-      .finally(() => pending?.finish(true));
+      .finally(() => { pending?.finish(true); releaseSlot(); });
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
       provider, model, connectionId,
@@ -579,6 +594,7 @@ export async function handleChatCore({ body, modelInfo, credentials, accountChan
     });
   } catch (error) {
     pending?.finish(true);
+    releaseSlot();
     throw error;
   }
 }

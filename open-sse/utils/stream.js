@@ -488,6 +488,9 @@ export function createSSEStream(options = {}) {
     flush(controller) {
       const evtSummary = Object.entries(eventTypeCounts).map(([k, v]) => `${k}=${v}`).join(",") || "none";
       dbg("SSE", `flush | provider=${provider} | model=${model} | recvLines=${sseLineCount} | emitted=${sseEmittedCount} | events=[${evtSummary}]`);
+      // Fork patch #5: the client-abort path ends the request here, not in onDisconnect.
+      // onTerminal is chatCore's trackDone (idempotent): finishes pending + frees the slot.
+      onTerminal?.();
       try {
         const remaining = decoder.decode();
         if (remaining) buffer += remaining;
