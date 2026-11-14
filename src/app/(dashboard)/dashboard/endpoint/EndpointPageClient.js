@@ -25,6 +25,7 @@ import styles from "./components/KeyEditor.module.css";
 import KeyLimitFields, { limitFormFromKey, limitFormError, limitPayloadFromForm } from "./components/KeyLimitFields";
 import { KeyLimitBadge, KeyLimitMeter } from "./components/KeyLimitStatus";
 import { API_KEY_NAME_MAX_LENGTH, API_KEY_NOTE_MAX_LENGTH } from "@/shared/constants/apiKeys.js";
+import { SHOW_EXPOSURE_UI } from "@/lib/fork/exposureUi";
 export default function APIPageClient({ machineId }) {
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -810,6 +811,9 @@ export default function APIPageClient({ machineId }) {
             copied={copied}
             onCopy={copy}
           />
+          {/* Fork: Tunnel/Tailscale publish the endpoint beyond the compose
+              network — no role in the WaveBot deployment. */}
+          {SHOW_EXPOSURE_UI && (<>
           {/* Cloudflare Tunnel */}
           <div className="flex items-center gap-2">
             <span className={`flex h-9 shrink-0 items-center text-xs font-mono min-w-[88px] ${
@@ -994,8 +998,10 @@ export default function APIPageClient({ machineId }) {
               </Button>
             )}
           </div>
+          </>)}
         </div>
 
+        {SHOW_EXPOSURE_UI && (<>
         {/* Pre-enable security gate banner */}
         {isLoginUnsafe && !tunnelEnabled && !tsEnabled && (
           <div className="mt-4">
@@ -1044,9 +1050,11 @@ export default function APIPageClient({ machineId }) {
             </div>
           </div>
         )}
+        </>)}
       </Card>
 
-      {/* API Keys */}
+      {/* API Keys — fork: no shared API key beside the WaveBot plan boundary. */}
+      {SHOW_EXPOSURE_UI && (
       <Card id="require-api-key" className="lg-pane">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -1187,6 +1195,7 @@ export default function APIPageClient({ machineId }) {
           </div>
         )}
       </Card>
+      )}
 
       {/* Add Key Modal */}
       <Modal
