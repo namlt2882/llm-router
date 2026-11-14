@@ -10,7 +10,14 @@ import { recoverClaudeRateLimitLocks, isClaudeUsageAvailable } from "./claudeQuo
 // Fork patch #4: session → account affinity (see sessionPin.js).
 import { getPinnedConnectionId } from "./sessionPin.js";
 // Fork patch #5: per-account in-flight cap, acquired inside the selection mutex.
-import { accountInflightLimit, getInflightCount, tryAcquireAccountSlot } from "./accountInflight.js";
+import {
+  accountInflightLimit,
+  getInflightCount,
+  tryAcquireAccountSlot,
+  createWaitTicket,
+  waitForCapacity,
+  recordAccountBusy,
+} from "./accountInflight.js";
 import * as log from "../utils/logger.js";
 
 // Providers whose usage endpoint can prove an upstream rate limit was reset early.
@@ -41,10 +48,29 @@ function githubMonthlyResetMs(status, errorText, provider) {
  * @param {string} [options.authType] - Require connections of the given authentication type
  */
 export async function getProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
+  // Fork patch #12: at the in-flight cap, wait (priority-ordered) instead of
+  // answering account_busy at once. The wait is OUTSIDE the selection mutex.
+  const waitMs = Number(options?.upstreamWaitMs) > 0 ? Number(options.upstreamWaitMs) : 0;
+  const deadline = Date.now() + waitMs;
+  const ticket = createWaitTicket(options?.priority);
+  for (;;) {
+    const result = await resolveProviderCredentials(provider, excludeConnectionIds, model, options);
+    if (result?.lastErrorCode !== "account_busy") return result;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0 || !(await waitForCapacity(ticket, remaining))) {
+      recordAccountBusy();
+      return result;
+    }
+  }
+}
+
+async function resolveProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
   const credentials = await selectProviderCredentials(provider, excludeConnectionIds, model, options);
   const providerId = resolveProviderId(provider);
   const recoverRateLimitLocks = RATE_LIMIT_RECOVERY[providerId];
   if (!recoverRateLimitLocks) return credentials;
+  // A busy account is not a rate-limit lock; the caller's wait handles it.
+  if (credentials?.lastErrorCode === "account_busy") return credentials;
 
   // A Codex or Claude usage limit can be reset outside 9router (for example a
   // reset credit/grant consumed in the vendor app). The model lock only stores

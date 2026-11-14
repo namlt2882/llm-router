@@ -7,6 +7,7 @@ import {
   extractApiKey,
   isValidApiKey,
 } from "../services/auth.js";
+import { parsePriority, getUpstreamWaitMs } from "../services/accountInflight.js";
 import { handleAntigravityQuotaError, clearAntigravityStrikes } from "../services/antigravityQuota.js";
 import { getSettings } from "@/lib/localDb";
 import { getCombos } from "@/lib/db/index.js";
@@ -282,6 +283,9 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
       requestedModel: requestedModel || model,
       // Fork patch #4: keep this conversation on one account while it is up.
       sessionId,
+      // Fork patch #12: the caller's tier, and how long a capped request may wait.
+      priority: parsePriority(request.headers),
+      upstreamWaitMs: getUpstreamWaitMs(),
     });
 
     // All accounts unavailable
