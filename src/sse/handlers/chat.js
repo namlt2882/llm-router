@@ -182,7 +182,10 @@ async function handleChatCombo(body, modelStr, comboModels, context) {
     comboLookup = Object.fromEntries((await getCombos()).map((c) => [c.name, c.models]));
   }
   const capabilityRank = required.size ? createCapabilityRanker(required, comboLookup, path) : null;
-  const child = { ...context, path, comboLookup, deferUnsupported: null };
+  // Fork patch #19: the combo's fanout config rides context to account
+  // selection (auth.js parses it). Nested combos get their OWN child context,
+  // so the innermost combo's config wins for its legs.
+  const child = { ...context, path, comboLookup, deferUnsupported: null, fanout: comboCfg.fanout || null };
   if (comboStrategy === "fusion") {
     const panel = [];
     const remaining = [];
@@ -252,7 +255,7 @@ async function handleChatCombo(body, modelStr, comboModels, context) {
 }
 
 async function handleSingleModelChat(body, modelStr, context, requestedModel = null) {
-  const { clientRawRequest, request, apiKey, comboLookup, path, sessionId } = context;
+  const { clientRawRequest, request, apiKey, comboLookup, path, sessionId, fanout = null } = context;
   if (path?.has(modelStr)) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Circular combo reference");
   if (comboLookup && Object.hasOwn(comboLookup, modelStr) && !modelStr.includes("/")) {
     return handleChatCombo(body, modelStr, comboLookup[modelStr], context);
@@ -286,6 +289,8 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
       // Fork patch #18: the caller's tier, and how long a capped request may wait (read in auth.js from settings).
       priority: parsePriority(request.headers),
       wait: true,
+      // Fork patch #19: raw combo fanout config; parsed in auth.js only.
+      fanout,
     });
 
     // All accounts unavailable
