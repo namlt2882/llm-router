@@ -8,6 +8,7 @@ import {
   isValidApiKey,
 } from "../services/auth.js";
 import { parsePriority } from "../services/accountInflight.js";
+import { fanoutCtxForEntry } from "../services/fanoutBudget.js";
 import { handleAntigravityQuotaError, clearAntigravityStrikes } from "../services/antigravityQuota.js";
 import { getSettings } from "@/lib/localDb";
 import { getCombos } from "@/lib/db/index.js";
@@ -185,7 +186,7 @@ async function handleChatCombo(body, modelStr, comboModels, context) {
   // Fork patch #19: the combo's fanout config rides context to account
   // selection (auth.js parses it). Nested combos get their OWN child context,
   // so the innermost combo's config wins for its legs.
-  const child = { ...context, path, comboLookup, deferUnsupported: null, fanout: comboCfg.fanout || null };
+  const child = { ...context, path, comboLookup, deferUnsupported: null, fanout: fanoutCtxForEntry(comboCfg) };
   if (comboStrategy === "fusion") {
     const panel = [];
     const remaining = [];
