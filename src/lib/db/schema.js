@@ -150,6 +150,17 @@ export const TABLES = {
       "CREATE INDEX IF NOT EXISTS idx_uh_key_ts ON usageHistory(apiKey, timestamp)",
     ],
   },
+  concurrencySamples: {
+    columns: {
+      id: "INTEGER PRIMARY KEY AUTOINCREMENT",
+      ts: "TEXT NOT NULL",
+      inflight: "TEXT NOT NULL",
+      totalBudget: "TEXT NOT NULL",
+    },
+    indexes: [
+      "CREATE INDEX IF NOT EXISTS idx_concurrency_ts ON concurrencySamples(ts)",
+    ],
+  },
   usageDaily: {
     columns: {
       dateKey: "TEXT PRIMARY KEY",
