@@ -3,6 +3,7 @@
 import { memo, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FREE_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
+import { withKeylessAccountName } from "@/shared/utils/keylessAccountLabel";
 
 // Keep providers without serviceKinds (default LLM) or with "llm" in serviceKinds
 function isLLMProvider(id) {
@@ -544,7 +545,12 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         }
         return {
           columns: ACCOUNT_COLUMNS,
-          groupedData: buildUsageGroups(stats.byAccount, pendingMap, sortBy, sortOrder, "accountName"),
+          groupedData: buildUsageGroups(
+            Object.fromEntries(
+              Object.entries(stats.byAccount || {}).map(([key, row]) => [key, withKeylessAccountName(row, FREE_PROVIDERS)])
+            ),
+            pendingMap, sortBy, sortOrder, "accountName"
+          ),
           storageKey: "usage-stats:expanded-accounts",
           emptyMessage: "No account-specific usage recorded yet.",
           renderSummaryCells: (group) => (
