@@ -9,6 +9,7 @@ import {
 } from "../services/auth.js";
 import { parsePriority } from "../services/accountInflight.js";
 import { fanoutCtxForEntry } from "../services/fanoutBudget.js";
+import { orderModelsByHeadroom, rememberServedModel } from "../services/fanoutModels.js";
 import { handleAntigravityQuotaError, clearAntigravityStrikes } from "../services/antigravityQuota.js";
 import { getSettings } from "@/lib/localDb";
 import { getCombos } from "@/lib/db/index.js";
@@ -186,7 +187,8 @@ async function handleChatCombo(body, modelStr, comboModels, context) {
   // Fork patch #19: the combo's fanout config rides context to account
   // selection (auth.js parses it). Nested combos get their OWN child context,
   // so the innermost combo's config wins for its legs.
-  const child = { ...context, path, comboLookup, deferUnsupported: null, fanout: fanoutCtxForEntry(comboCfg) };
+  const fanoutCfg = fanoutCtxForEntry(comboCfg);
+  const child = { ...context, path, comboLookup, deferUnsupported: null, fanout: fanoutCfg };
   if (comboStrategy === "fusion") {
     const panel = [];
     const remaining = [];
@@ -234,13 +236,35 @@ async function handleChatCombo(body, modelStr, comboModels, context) {
   const models = await filterAdapterModels(keyAccess, augmented, members);
   const adapterAdded = models.filter((m) => !members.includes(m));
   const comboStickyLimit = settings.comboStickyRoundRobinLimit;
-  log.info("CHAT", `Combo "${modelStr}" with ${models.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
+  // Fork patch #22: a fanout combo tries the emptiest lane's model first
+  // instead of always starting at model 1. The pick is reserved until the
+  // first attempt returns so a concurrent burst spreads.
+  let orderedModels = models;
+  let releaseOrder = () => {};
+  if (fanoutCfg) {
+    const ordered = await orderModelsByHeadroom({
+      models, comboName: modelStr, sessionId, fanoutCtx: fanoutCfg, getModelInfo,
+    });
+    orderedModels = ordered.models;
+    releaseOrder = ordered.release;
+  }
+  const attempt = (b, m, defer) => handleSingleModelChat(b, m, defer ? { ...child, deferUnsupported: defer } : child);
+  let released = false;
+  const attemptOrdered = fanoutCfg
+    ? async (b, m, defer) => {
+        try {
+          const result = await attempt(b, m, defer);
+          if (result?.ok) rememberServedModel(modelStr, sessionId, m);
+          return result;
+        } finally {
+          if (!released) { released = true; releaseOrder(); }
+        }
+      }
+    : attempt;
+  log.info("CHAT", `Combo "${modelStr}" with ${orderedModels.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
   return handleComboChat({
-    body, models, comboLookup, capabilityRank, deferUnsupported,
-    handleSingleModel: withCapacityAdapterStripping(
-      (b, m, defer) => handleSingleModelChat(b, m, defer ? { ...child, deferUnsupported: defer } : child),
-      adapterAdded
-    ),
+    body, models: orderedModels, comboLookup, capabilityRank, deferUnsupported,
+    handleSingleModel: withCapacityAdapterStripping(attemptOrdered, adapterAdded),
     log,
     comboName: modelStr,
     comboStrategy,
