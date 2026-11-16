@@ -447,6 +447,8 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
   }
 }
 
+const EXACT_RESET_PROVIDERS = new Set(["antigravity", "claude", "glm", "glm-cn"]);
+
 /**
  * Mark account+model as unavailable — locks modelLock_${model} in DB.
  * All errors (429, 401, 5xx, etc.) lock per model, not per account.
@@ -474,10 +476,8 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
     newBackoffLevel = 0;
   } else if (resetsAtMs && resetsAtMs > Date.now()) {
     shouldFallback = true;
-    // Antigravity quota API and Anthropic's unified 5h/7d windows provide an
-    // exact reset. Do not truncate those to the generic 30-minute cap.
-    const providerId = resolveProviderId(provider);
-    cooldownMs = providerId === "antigravity" || providerId === "claude"
+    // Antigravity quota API, Anthropic 5h/7d windows and GLM's 5-hour window give an exact reset.
+    cooldownMs = EXACT_RESET_PROVIDERS.has(resolveProviderId(provider))
       ? resetsAtMs - Date.now()
       : Math.min(resetsAtMs - Date.now(), MAX_RATE_LIMIT_COOLDOWN_MS);
     newBackoffLevel = 0;
