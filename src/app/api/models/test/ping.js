@@ -42,7 +42,7 @@ function createSilentWavFile() {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-async function getInternalHeaders(model) {
+export async function getInternalHeaders(model = "") {
   let apiKey = null;
   try {
     const keys = await getApiKeys();
