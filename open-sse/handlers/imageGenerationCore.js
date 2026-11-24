@@ -2,6 +2,7 @@ import { createErrorResult, parseUpstreamError, formatProviderError } from "../u
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { getExecutor } from "../executors/index.js";
+import { isImageCapable } from "../providers/imageCapability.js";
 import { getImageAdapter } from "./imageProviders/index.js";
 import { readImageUsage, urlToBase64 } from "./imageProviders/_base.js";
 
@@ -67,6 +68,17 @@ export async function handleImageGenerationCore({
       await reportSuccess(usage?.tokens);
     }
     return result;
+  }
+
+  // One capability gate (imageCapability.js): the adapter proves the provider
+  // serves images at all; the registry proves THIS model declares image kind.
+  // A kind-less chat row must not reach the executor.
+  if (!isImageCapable(provider, model)) {
+    return createErrorResult(
+      HTTP_STATUS.BAD_REQUEST,
+      `Provider '${provider}' cannot generate images for model '${model}'`
+    );
+>>>>>>> 92491109 (feat(images): one capability predicate gates image combos and /v1/models)
   }
 
   // Executor-delegating adapters: skip manual URL/headers/body, use the proven executor flow
