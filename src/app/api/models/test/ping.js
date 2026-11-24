@@ -67,10 +67,14 @@ export async function getInternalHeaders(model = "") {
   return headers;
 }
 
-export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`) {
+export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`, connectionId = null) {
   // Chat strips the context marker before enforcing key access.
   const accessModel = kind === "llm" ? stripModelContextMarker(model).model : model;
   const headers = await getInternalHeaders(accessModel);
+  // A probe that stores its verdict under one connection must be answered by
+  // THAT connection's credentials — /v1/images/generations honours the pin
+  // (and refuses rather than serving a sibling when it cannot).
+  if (connectionId) headers["x-connection-id"] = connectionId;
   const start = Date.now();
 
   if (kind === "embedding") {
