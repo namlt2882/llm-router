@@ -128,7 +128,10 @@ export const liveModelCaps = (model) => {
 export const TYPED_KINDS = new Set(["image", "tts", "stt", "embedding", "imageToText", "systemone"]);
 
 export function buildStandardProviderModels({ alias, hardcodedModels, customModels, modelAliases, kindFilter }) {
-  const typed = TYPED_KINDS.has(kindFilter);
+  // The systemone picker admits text rows too (they answer through the JSON
+  // shim), so it is not a hard typed-kind filter like image/tts; the caller's
+  // modelServesSystemone filter narrows the mixed result.
+  const typed = TYPED_KINDS.has(kindFilter) && kindFilter !== "systemone";
   const catalog = typed
     ? hardcodedModels.filter((m) => getModelKind(m) === kindFilter)
     : hardcodedModels;
