@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { CATALOG_FILE, CATALOG_RAW_FILE, CATALOG_VERSION, invalidateCatalog, installCatalogSource } from "open-sse/providers/catalogOverride.js";
+import { scheduleCatalogChange } from "@/lib/catalogEvents";
 
 const CATALOG_URL = "https://models.dev/api.json";
 const FETCH_TIMEOUT_MS = 60000;
@@ -221,6 +222,8 @@ export async function syncModelCatalog() {
         providers: Object.keys(providers).length,
       };
       console.log(`[modelCatalog] ${result.models} models, ${result.providers} providers, ${(result.bytes / 1024).toFixed(1)}KB`);
+      // Capabilities changed, so the catalog WaveBot mirrors did too.
+      scheduleCatalogChange("model-catalog-sync");
     }
 
     state.lastSync = Date.now();

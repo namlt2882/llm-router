@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
+import { scheduleCatalogChange } from "@/lib/catalogEvents";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
@@ -66,6 +67,7 @@ export async function createProviderNode(data) {
     updatedAt: now,
   };
   upsert(db, node);
+  scheduleCatalogChange("node-create");
   return node;
 }
 
@@ -79,6 +81,7 @@ export async function updateProviderNode(id, data) {
     upsert(db, merged);
     result = merged;
   });
+  if (result) scheduleCatalogChange("node-update");
   return result;
 }
 
@@ -92,5 +95,6 @@ export async function deleteProviderNode(id) {
     db.run(`DELETE FROM providerNodes WHERE id = ?`, [id]);
     db.run(`DELETE FROM kv WHERE scope = 'customModels' AND key LIKE ?`, [`${id}|%`]);
   });
+  if (removed) scheduleCatalogChange("node-delete");
   return removed;
 }
