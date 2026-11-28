@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
+import { scheduleCatalogChange } from "@/lib/catalogEvents";
 
 const CATALOG_SCOPE = "providerModels";
 
@@ -325,6 +326,7 @@ export async function createProviderConnection(data) {
   });
 
   scheduleCatalog(result);
+  if (result) scheduleCatalogChange("connection-create");
   return result;
 }
 
@@ -347,6 +349,7 @@ export async function updateProviderConnection(id, data) {
     result = merged;
   });
   if (resync) scheduleCatalog(result);
+  if (result) scheduleCatalogChange("connection-update");
   return result;
 }
 
@@ -361,6 +364,7 @@ export async function deleteProviderConnection(id) {
     reorderInTx(db, row.provider);
     ok = true;
   });
+  if (ok) scheduleCatalogChange("connection-delete");
   return ok;
 }
 
@@ -372,7 +376,9 @@ export async function deleteProviderConnectionsByProvider(providerId) {
     db.run(`DELETE FROM providerConnections WHERE provider = ?`, [providerId]);
   });
   globalThis.__routerModelSync?.forget(providerId);
-  return before?.n || 0;
+  const removed = before?.n || 0;
+  if (removed > 0) scheduleCatalogChange("connections-delete-by-provider");
+  return removed;
 }
 
 export async function reorderProviderConnections(providerId) {
