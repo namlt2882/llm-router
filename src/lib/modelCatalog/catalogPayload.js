@@ -218,6 +218,14 @@ export async function buildCatalogPayload() {
   for (const value of Object.values(config.aliases)) {
     if (typeof value === "string" && value.includes("/")) configured.add(value);
   }
+  // A bare search alias is its own id, so `entries` was the only place it could
+  // come from — and entries only carries ACTIVE connections. Add every
+  // search-capable provider from config, so pausing one hides it instead of
+  // making the mirror read the pause as a deletion.
+  for (const [providerId, provider] of Object.entries(AI_PROVIDERS)) {
+    if (!provider?.searchConfig && !provider?.searchViaChat) continue;
+    configured.add(provider.alias || providerId);
+  }
 
   const entries = [...byId.values()].map((e) => ({ ...e, kinds: e.kinds.length ? e.kinds : [e.kind] }));
   const configuredIds = [...configured].sort();

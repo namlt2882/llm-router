@@ -99,6 +99,17 @@ describe("buildCatalogPayload", () => {
     expect(p.kinds).toContain("image");
   });
 
+  it("keeps a paused search provider's alias configured though it is no longer an entry", async () => {
+    // A paused connection is hidden from entries, never deleted. For a bare
+    // search alias the entry itself is what configuredIds was built from, so
+    // without this the pause would look exactly like a deletion to the mirror.
+    mocks.connections.mockResolvedValue([]);
+
+    const p = await buildCatalogPayload();
+    expect(p.entries.map((e) => e.id)).not.toContain("glm");
+    expect(p.configuredIds).toContain("glm");
+  });
+
   it("is stable: same inputs produce the same version", async () => {
     const a = await buildCatalogPayload();
     const b = await buildCatalogPayload();
