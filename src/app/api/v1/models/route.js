@@ -428,11 +428,20 @@ export async function buildModelsList(kindFilter, options = {}) {
   // 9router instance's fetchCompatibleModelIds — skip dynamic fetch to break
   // cross-instance recursive loops.
   const skipDynamicFetch = options.skipDynamicFetch === true;
+  // A caller that needs to know whether the list it got is complete (the
+  // catalog endpoint's `completeKinds`) passes an array here. Every source
+  // failure below is otherwise swallowed — a partial list would read as a
+  // complete one, and WaveBot would prune live configuration from it.
+  const errors = options.errors;
+  const note = (source, error) => {
+    if (Array.isArray(errors)) errors.push({ source, error });
+  };
   let connections = [];
   try {
     connections = await getProviderConnections();
     connections = connections.filter(c => c.isActive !== false);
   } catch (e) {
+    note("connections", e);
     console.log("Could not fetch providers, returning all models");
   }
 
@@ -440,6 +449,7 @@ export async function buildModelsList(kindFilter, options = {}) {
   try {
     combos = await getCombos();
   } catch (e) {
+    note("combos", e);
     console.log("Could not fetch combos");
   }
 
@@ -447,6 +457,7 @@ export async function buildModelsList(kindFilter, options = {}) {
   try {
     customModels = await getCustomModels();
   } catch (e) {
+    note("customModels", e);
     console.log("Could not fetch custom models");
   }
 
@@ -454,6 +465,7 @@ export async function buildModelsList(kindFilter, options = {}) {
   try {
     modelAliases = await getModelAliases();
   } catch (e) {
+    note("aliases", e);
     console.log("Could not fetch model aliases");
   }
 
@@ -461,6 +473,7 @@ export async function buildModelsList(kindFilter, options = {}) {
   try {
     disabledByAlias = await getDisabledModels();
   } catch (e) {
+    note("disabled", e);
     console.log("Could not fetch disabled models");
   }
   const isProviderDisabled = (alias) =>
@@ -627,10 +640,15 @@ export async function buildModelsList(kindFilter, options = {}) {
         : providerModels.map((model) => model.id);
 
       if (isCompatibleProvider && rawModelIds.length === 0 && !skipDynamicFetch) {
-        const account = selectCatalogAccount(connections.filter((c) =>
-          c.provider === providerId && c.apiKey && c.providerSpecificData?.baseUrl
-        ));
-        rawModelIds = await fetchCompatibleModelIds(account);
+        try {
+          const account = selectCatalogAccount(connections.filter((c) =>
+            c.provider === providerId && c.apiKey && c.providerSpecificData?.baseUrl
+          ));
+          rawModelIds = await fetchCompatibleModelIds(account);
+        } catch (e) {
+          note("dynamic-models", e);
+          throw e;
+        }
       }
 
       // Config-driven live catalog override (e.g. Kiro returns dynamic
@@ -659,6 +677,7 @@ export async function buildModelsList(kindFilter, options = {}) {
             liveById = new Map(live.models.map((m) => [m.id, m]));
           }
         } catch (err) {
+          note("live-models", err);
           console.log(`Live model fetch failed for ${providerId}: ${err?.message || err}`);
         }
       }
