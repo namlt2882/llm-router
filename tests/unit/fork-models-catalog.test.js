@@ -68,6 +68,21 @@ describe("buildCatalogPayload", () => {
     expect(p.entries.find((e) => e.id === "glm")?.source).toBe("search");
   });
 
+  it("mirrors a webFetch combo as a webSearch entry", async () => {
+    // The catalog contract has no webFetch kind (CATALOG_KINDS is the complete
+    // set), so a row tagged webFetch can never be covered and therefore never
+    // pruned — a deleted combo would stay in the mirror forever. handleSearch
+    // serves both, so both are webSearch to WaveBot.
+    mocks.build.mockImplementation(async (filter) =>
+      filter.includes("webSearch") ? [combo("fetch-fast", "webFetch")] : [],
+    );
+
+    const p = await buildCatalogPayload();
+    const entry = p.entries.find((e) => e.id === "fetch-fast");
+    expect(entry.kind).toBe("webSearch");
+    expect(entry.kinds).toEqual(["webSearch"]);
+  });
+
   it("lists disabled ids with available:false and reason disabled", async () => {
     mocks.disabled.mockResolvedValue({ glm: ["retired"] });
 
