@@ -120,7 +120,11 @@ export async function buildCatalogPayload() {
       if (!raw?.id) continue;
       if (group.kind === "webSearch") {
         if (raw.owned_by !== "combo") continue;
-        const kind = raw.kind === "webFetch" ? "webFetch" : "webSearch";
+        // Both search and fetch combos are served by handleSearch, and the
+        // catalog contract has no webFetch kind (CATALOG_KINDS is the complete
+        // set, so completeKinds could never cover one): tagging a fetch combo
+        // webFetch would make its row unprunable in the mirror forever.
+        const kind = "webSearch";
         const existing = byId.get(raw.id);
         if (existing) {
           if (!existing.kinds.includes(kind)) existing.kinds.push(kind);
