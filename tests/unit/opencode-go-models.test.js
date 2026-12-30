@@ -4,17 +4,17 @@ import { PROVIDERS } from "../../open-sse/config/providers.js";
 import { resolveTransport } from "../../open-sse/services/provider.js";
 
 // Chat-only models (no /messages, no /responses support on opencode-go)
-const CHAT_ONLY = ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5", "kimi-k2.7-code", "kimi-k2.6", "kimi-k2.5", "kimi-k3", "kimi-k3.1-pro",
-  "deepseek-flash", "longcat-2.0", "mimo-v2.6-flash", "mimo-v2.6-pro",
+const CHAT_ONLY = ["glm-5.4", "glm-5.3", "glm-5.3-fast", "glm-5.3-flash", "glm-5.2", "glm-5.1", "glm-5", "kimi-k2.7-code", "kimi-k2.6", "kimi-k2.5", "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-fast",
+  "deepseek-flash", "deepseek-v4.1-flash-fast", "step-5", "longcat-2.0", "mimo-v2.6-flash", "mimo-v2.6-pro",
   "mimo-v2.5", "mimo-v2.5-pro", "mimo-v2-pro", "mimo-v2-omni", "hy4-preview", "hy3", "hy3-preview", "omen-alpha"];
 // Models that also expose the Anthropic /messages endpoint
-const CLAUDE_CAPABLE = ["minimax-m3", "minimax-m2.7", "minimax-m2.5", "space-bunny-free",
+const CLAUDE_CAPABLE = ["minimax-m4", "minimax-m3", "minimax-m2.7", "minimax-m2.5", "space-bunny-free",
   "qwen3.8-max", "qwen3.8-flash", "qwen3.7-max", "qwen3.7-plus", "qwen3.6-plus", "qwen3.5-plus"];
 // Models that also expose the OpenAI /responses endpoint
 const RESPONSES_CAPABLE = ["deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4.1-flash"];
 // Served from /messages only — /chat/completions answers ModelProtocolUnsupported,
 // so every other client wire has to translate through the declared claude target.
-const CLAUDE_ONLY = ["claude-haiku-5-5"];
+const CLAUDE_ONLY = ["qwen4-max", "claude-haiku-5-5"];
 
 // Mirror of chatCore's per-model transport guard: use the sourceFormat-matched
 // transport only when the model declares support for that sourceFormat.
@@ -28,7 +28,8 @@ describe("OpenCode Go model catalog", () => {
   it("matches the documented model IDs", () => {
     const ids = (PROVIDER_MODELS["opencode-go"] || []).map((m) => m.id);
     expect(ids).toEqual([
-      "deepseek-flash",
+      "deepseek-flash", "step-5", "glm-5.4", "minimax-m4", "qwen4-max",
+      "deepseek-v4.1-flash-fast", "glm-5.3-fast", "kimi-k3.1-pro-fast",
       "glm-5.3-flash", "glm-5.3", "glm-5.2", "glm-5.1", "glm-5", "kimi-k2.7-code", "kimi-k2.6", "kimi-k2.5", "kimi-k3", "kimi-k3.1-pro",
       "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4.1-flash",
       "longcat-2.0", "mimo-v2.6-flash", "mimo-v2.6-pro", "mimo-v2.5", "mimo-v2.5-pro", "mimo-v2-pro", "mimo-v2-omni",
@@ -55,7 +56,7 @@ describe("OpenCode Go family fallback (unknown/passthrough ids)", () => {
   });
 
   it("keeps unknown minimax/qwen ids on the /messages lane too", () => {
-    for (const m of ["minimax-m9", "qwen4-max"]) {
+    for (const m of ["minimax-m9", "qwen5-max"]) {
       expect(getModelSupportedFormats("opencode-go", m)).toEqual(["openai", "claude"]);
     }
   });
@@ -150,7 +151,7 @@ describe("OpenCode Go per-model transport guard (chatCore logic)", () => {
   });
 
   it("routes Muse Spark (responses-only) to /responses, never to /messages", () => {
-    for (const m of ["muse-spark-1.2-contributor", "muse-spark-1.3-contributor", "grok-4.7", "grok-4.6", "grok-4.5", "gpt-5.6-luna", "gpt-6-luna"]) {
+    for (const m of ["muse-spark-1.2-contributor", "muse-spark-1.3-contributor", "muse-ember-1.1", "grok-4.7", "grok-4.6", "grok-4.5", "gpt-5.6-luna", "gpt-6-luna"]) {
       expect(getModelSupportedFormats("opencode-go", m)).toEqual(["openai-responses"]);
       expect(pickTransport("opencode-go", "openai-responses", "opencode-go", m)?.baseUrl).toBe("https://opencode.ai/inference/go/openai/v1/responses");
       expect(pickTransport("opencode-go", "claude", "opencode-go", m)).toBeNull();

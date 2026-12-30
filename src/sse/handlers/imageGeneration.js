@@ -110,7 +110,6 @@ async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutpu
   // an account. The core's own gate runs too late — after selection.
   if (!isImageCapable(provider, model)) {
     return errorResponse(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' cannot generate images for model '${model}'`);
->>>>>>> 92491109 (feat(images): one capability predicate gates image combos and /v1/models)
   }
 
   // noAuth providers — no credential needed

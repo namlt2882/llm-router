@@ -42,6 +42,17 @@ describe("diagnosticModelOptions", () => {
     expect(diagnosticModelOptions(null, null)).toEqual([]);
   });
 
+  it("appends provider custom models so passthrough providers are selectable", () => {
+    const custom = [{ id: "deepseek/deepseek-v4.1-flash", name: "deepseek/deepseek-v4.1-flash" }];
+    expect(diagnosticModelOptions([], [], custom)).toEqual([
+      { id: "deepseek/deepseek-v4.1-flash", name: "deepseek/deepseek-v4.1-flash" },
+    ]);
+    // A custom row already present in the catalog keeps the catalog entry.
+    expect(diagnosticModelOptions([{ id: "a", name: "Catalog A" }], [], [{ id: "a", name: "Custom A" }]))
+      .toEqual([{ id: "a", name: "Catalog A" }]);
+    expect(diagnosticModelOptions(null, null, null)).toEqual([]);
+  });
+
   it("does not mutate its inputs", () => {
     const catalog = [{ id: "a", name: "A" }];
     const suggested = [{ id: "b", name: "B" }];

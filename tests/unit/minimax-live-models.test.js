@@ -9,6 +9,17 @@ vi.mock("@/lib/localDb", () => ({
 }));
 vi.mock("@/lib/disabledModelsDb", () => ({ getDisabledModels: async () => ({}) }));
 vi.mock("@/models", () => ({ getProviderConnectionById: async () => db.connection }));
+vi.mock("@/lib/network/connectionProxy", () => ({
+  resolveConnectionProxyConfig: async () => ({}),
+}));
+vi.mock("@/lib/modelCatalog/sync.js", async () => {
+  const { discoverConnectionModels } = await import("../../src/lib/modelCatalog/discovery.js");
+  return {
+    getProviderCatalog: async () => (
+      db.connection ? discoverConnectionModels(db.connection) : { models: [] }
+    ),
+  };
+});
 
 import { resolveMiniMaxModels } from "../../open-sse/services/minimaxModels.js";
 import { buildModelsList } from "@/app/api/v1/models/route.js";

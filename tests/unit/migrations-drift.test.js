@@ -221,7 +221,7 @@ describe("goose migrations stay in step with schema.js", () => {
     const declared = declaredIndexes();
     expect(inMigrations.filter((n) => !declared.includes(n))).toEqual([]);
     // Pinned: adding one here is a deliberate change, not drift that slipped in.
-    expect(inMigrations).toEqual(["idx_concurrency_ts"]);
+    expect(inMigrations).toEqual(["idx_concurrency_ts", "idx_thinking_expiry", "idx_uh_key_ts"]);
   });
 
   it("finds an index in both places when one is added", () => {

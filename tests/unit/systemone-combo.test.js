@@ -35,7 +35,7 @@ vi.mock("@/lib/usageDb.js", () => ({ saveRequestUsage: vi.fn(async () => {}) }))
 // `getModelInfo` is resolved from the `@/sse/services/model.js` mock below.
 vi.mock("@/sse/services/keyAccess.js", async (importOriginal) => {
   const real = await importOriginal();
-  return { ...real, getKeyAccessContext: async () => (fx.allow ? { allow: fx.allow, keyName: "sk-media", _sets: null } : null) };
+  return { ...real, getKeyAccessContext: async () => (fx.allow ? { allow: fx.allow, keyName: "sk-media", restricted: true, _sets: null } : null) };
 });
 // `importOriginal` keeps the REAL `getComboModels` so the §3d parity test below
 // compares the two lookups for real; only `getModelInfo` (which needs the db) and
@@ -53,7 +53,11 @@ vi.mock("@/sse/services/auth.js", () => ({
   isValidApiKey: async () => true,
 }));
 vi.mock("@/sse/services/tokenRefresh.js", () => ({ checkAndRefreshToken: async (_p, c) => c, updateProviderCredentials: vi.fn() }));
-vi.mock("open-sse/handlers/systemoneCore.js", () => ({ handleSystemoneCore: mocks.handleSystemoneCore, resolveSystemoneMode: () => "native" }));
+vi.mock("open-sse/handlers/systemoneCore.js", () => ({
+  handleSystemoneCore: mocks.handleSystemoneCore,
+  resolveSystemoneMode: () => "native",
+  validateSystemonePayload: () => null,
+}));
 // `parsePriority` and `resolveSessionIdentity` are NOT mocked: both are pure and
 // read real headers, which is exactly the behaviour the fanout case asserts
 // (`x-session-id` → "s2", no priority header → "background"). Mocking them would

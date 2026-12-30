@@ -185,18 +185,23 @@ export default function ProviderDetailPage() {
   const catalogConnection = connections.find((conn) => conn.provider === providerId && supportsLiveCatalog(conn));
   const catalogId = catalogConnection?.id;
   const catalogUpdatedAt = catalogConnection?.updatedAt;
-  const models = applyQoderModelNames(
-    catalogId && liveModels.length ? liveModels : staticModels, customModels, getProviderAlias(providerId)
-  );
-  // Patch #20: the diagnostic picker must offer the LIVE catalog too — models
-  // from modelsFetcher arrive as "suggested" and never reached the picker when
-  // only the static catalog was passed.
-  const diagOptions = diagnosticModelOptions(models, suggestedModels);
   const providerAlias = getProviderAlias(providerId);
-  
   const isOpenAICompatible = isOpenAICompatibleProvider(providerId);
   const isAnthropicCompatible = isAnthropicCompatibleProvider(providerId);
   const isCompatible = isOpenAICompatible || isAnthropicCompatible;
+  const providerStorageAlias = isCompatible ? providerId : providerAlias;
+  const models = applyQoderModelNames(
+    catalogId && liveModels.length ? liveModels : staticModels, customModels, providerAlias
+  );
+  // Patch #20: the diagnostic picker must offer the LIVE catalog too — models
+  // from modelsFetcher arrive as "suggested" and never reached the picker when
+  // only the static catalog was passed. Custom models cover passthrough
+  // providers (Vercel AI Gateway) that ship no static catalog at all.
+  const diagCustomModels = customModels.filter(
+    (entry) => entry?.providerAlias === providerStorageAlias
+      && (entry.kind || entry.type || "llm") === "llm"
+  );
+  const diagOptions = diagnosticModelOptions(models, suggestedModels, diagCustomModels);
   const hasDualAuthModes = !isCompatible && isOAuth && supportsApiKeyAuth;
   const oauthConnectionLabel =
     providerId === "xai" ? "Grok Build OAuth"
@@ -216,7 +221,6 @@ export default function ProviderDetailPage() {
     const levels = getThinkingLevels(providerId, modelId);
     return levels && levels.includes(thinkingMode) ? thinkingMode : null;
   };
-  const providerStorageAlias = isCompatible ? providerId : providerAlias;
   // Union of levels across this provider's reasoning models — drives the level picker options.
   // Include custom models too (e.g. manually added gpt-5.6-sol → max).
   const providerThinkingLevels = (() => {

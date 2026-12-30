@@ -56,5 +56,27 @@ export const FILTERS = {
       .map((m) => ({ id: m.id, name: m.name || m.id, contextLength: m.context_length }))
       .sort((a, b) => String(a.id).localeCompare(String(b.id))),
 
+
+  // Plain OpenAI-style /models response ({ data: [{ id, ... }] }). Vercel AI
+  // Gateway returns its media catalog (image/video/speech/embedding/…) alongside
+  // language models in the same list; only chat-capable rows belong in the
+  // suggested-model picker. Providers whose rows omit `type` (e.g. Dahl) pass.
+  openai: (models) => {
+    const nonChatTypes = new Set([
+      "video", "image", "transcription", "speech", "evaluation", "embedding",
+      "realtime", "reranking", "extraction", "audio", "moderation",
+    ]);
+    return (Array.isArray(models) ? models : [])
+      .filter((m) => typeof m?.id === "string" && !nonChatTypes.has(String(m?.type || "").toLowerCase()))
+      .map((m) => {
+        const context = Number(m?.context_window ?? m?.context_length);
+        return {
+          id: m.id,
+          name: m.name || m.id,
+          ...(Number.isFinite(context) && context > 0 ? { contextLength: context } : {}),
+        };
+      });
+  },
+
   "nous-free": normalizeNousFreeModels,
 };

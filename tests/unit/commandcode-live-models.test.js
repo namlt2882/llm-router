@@ -44,7 +44,18 @@ stub.catalog = {
   ],
 };
 
-beforeEach(() => {
+// Imports must be dynamic so DATA_DIR is set before the DB layer loads.
+const originalDataDir = process.env.DATA_DIR;
+let GET;
+let createProviderConnection;
+let deleteProviderConnectionsByProvider;
+
+beforeEach(async () => {
+  await deleteProviderConnectionsByProvider("commandcode");
+  globalThis.__routerCatalogPool?.pending?.clear?.();
+  globalThis.__routerCatalogPool?.retryAfter?.clear?.();
+  globalThis.__routerCatalogPool?.lastFailed?.clear?.();
+  globalThis.__routerCatalogPool?.syncedAt?.clear?.();
   stub.mode = "ok";
   stub.calls.length = 0;
   // Install AFTER the route import: open-sse/utils/proxyFetch.js assigns
@@ -62,16 +73,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Imports must be dynamic so DATA_DIR is set before the DB layer loads.
-const originalDataDir = process.env.DATA_DIR;
-let GET;
-let createProviderConnection;
-
 beforeAll(async () => {
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "9router-commandcode-live-"));
   vi.resetModules();
   ({ GET } = await import("@/app/api/providers/[id]/models/route.js"));
-  ({ createProviderConnection } = await import("@/models/index.js"));
+  ({ createProviderConnection, deleteProviderConnectionsByProvider } = await import("@/models/index.js"));
 });
 
 afterAll(() => {
@@ -167,6 +173,8 @@ describe("CommandCode catalog — failure handling", () => {
 
 describe("GET /v1/models — the gateway advertises the live catalog", () => {
   it("replaces the static registry list for the cmc alias", async () => {
+    const conn = await seedCommandCode("v1");
+    expect((await getModels(conn.id)).status).toBe(200);
     const { buildModelsList } = await import("@/app/api/v1/models/route.js");
     const ids = (await buildModelsList(["llm"])).map((m) => m.id);
     expect(ids).toContain("cmc/claude-sonnet-5-5");

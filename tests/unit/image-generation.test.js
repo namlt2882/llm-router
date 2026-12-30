@@ -571,7 +571,7 @@ describe("handleImageGenerationCore", () => {
         mask_image: "https://example.com/mask.png",
         size: "512x512",
       },
-      modelInfo: { provider: "cloudflare-ai", model: "@cf/runwayml/stable-diffusion-v1-5-inpainting" },
+      modelInfo: { provider: "cloudflare-ai", model: "@cf/black-forest-labs/flux-1-schnell" },
       credentials: {
         apiKey: "cf-token",
         providerSpecificData: { accountId: "cf-account" },
@@ -584,7 +584,7 @@ describe("handleImageGenerationCore", () => {
     expect(global.fetch).toHaveBeenNthCalledWith(2, "https://example.com/mask.png");
 
     const providerCall = global.fetch.mock.calls[2];
-    expect(providerCall[0]).toBe("https://api.cloudflare.com/client/v4/accounts/cf-account/ai/run/@cf/runwayml/stable-diffusion-v1-5-inpainting");
+    expect(providerCall[0]).toBe("https://api.cloudflare.com/client/v4/accounts/cf-account/ai/run/@cf/black-forest-labs/flux-1-schnell");
     const requestBody = JSON.parse(providerCall[1].body);
     expect(requestBody.image).toEqual([1, 2, 3]);
     expect(requestBody.image_b64).toBe(Buffer.from([1, 2, 3]).toString("base64"));

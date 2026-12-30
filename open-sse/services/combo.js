@@ -547,18 +547,6 @@ export async function handleComboChat({
               // failure signal at the parent boundary.
               if (emptySeat) lastStatus = deferUnsupported ? 502 : 200;
               else if (lastStatus !== 200) lastStatus = 502;
-              continue;
-            }
-          }
-              }
-              lastError = emptySeat ? "Zero usable content" : "unusable member response";
-              // Zero-content keeps today's 200 so the tail's `lastStatus || 503` cannot
-              // promote a one-seat ``{"choices":[]}`` past the exemption; a rejected body
-              // must LOSE to that 200 when both happened, so it only writes its 502 over
-              // a status that is not already a 200. **Not** `lastStatus = emptySeat ? 200 : 502`:
-              // that clause would downgrade an earlier zero-content 200 to 502.
-              if (emptySeat) lastStatus = 200;
-              else if (lastStatus !== 200) lastStatus = 502;
               rejectedAny = rejectedAny || rejectedSeat;
               continue;
             }

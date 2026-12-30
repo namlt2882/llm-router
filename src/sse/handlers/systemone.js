@@ -94,7 +94,7 @@ export async function handleSystemone(request) {
     const selection = { fanout: fanoutCfg, sessionId, priority, wait: true };
     const { models: ordered, attemptOrdered } = await orderFanoutAttempt({
       models: comboModels, comboName: modelStr, sessionId, fanoutCtx: fanoutCfg, getModelInfo,
-      attempt: (b, m) => handleSingleSystemone(b, m, request, apiKey, settings, selection),
+      attempt: (b, m) => handleSingleSystemone(b, m, request, apiKey, settings, selection, { keyAccessChecked: true }),
     });
     return handleComboChat({
       body, models: ordered, handleSingleModel: attemptOrdered, log, comboName: modelStr,
@@ -111,7 +111,7 @@ export async function handleSystemone(request) {
  * loop, call the core, record usage. `selection` carries the combo's fanout
  * context so the member credential lookup honours the caller's budgets.
  */
-async function handleSingleSystemone(body, modelStr, request, apiKey, settings, selection = null) {
+async function handleSingleSystemone(body, modelStr, request, apiKey, settings, selection = null, { keyAccessChecked = false } = {}) {
   const startedAt = Date.now();
   const url = new URL(request.url);
 
@@ -143,9 +143,13 @@ async function handleSingleSystemone(body, modelStr, request, apiKey, settings, 
     return errorResponse(HTTP_STATUS.BAD_REQUEST, payloadError);
   }
 
-  // Per-key access control: checked before any credential lookup.
-  const keyAccessDenied = await enforceKeyAccessResolved(await getKeyAccessContext(request), modelStr, provider, model);
-  if (keyAccessDenied) return keyAccessDenied;
+  // Per-key access control: checked before any credential lookup. Combo
+  // members were already checked against the requested combo name above, so
+  // they must not be re-checked as standalone member models.
+  if (!keyAccessChecked) {
+    const keyAccessDenied = await enforceKeyAccessResolved(await getKeyAccessContext(request), modelStr, provider, model);
+    if (keyAccessDenied) return keyAccessDenied;
+  }
 
   if (modelStr !== `${provider}/${model}`) {
     log.info("ROUTING", `${modelStr} → ${provider}/${model}`);

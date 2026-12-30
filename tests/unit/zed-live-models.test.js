@@ -65,7 +65,18 @@ stub.catalog = {
   default_model: "claude-opus-4-live",
 };
 
-beforeEach(() => {
+// Imports must be dynamic so DATA_DIR is set before the DB layer loads.
+const originalDataDir = process.env.DATA_DIR;
+let GET;
+let createProviderConnection;
+let deleteProviderConnectionsByProvider;
+
+beforeEach(async () => {
+  await deleteProviderConnectionsByProvider("zed");
+  globalThis.__routerCatalogPool?.pending?.clear?.();
+  globalThis.__routerCatalogPool?.retryAfter?.clear?.();
+  globalThis.__routerCatalogPool?.lastFailed?.clear?.();
+  globalThis.__routerCatalogPool?.syncedAt?.clear?.();
   stub.mode = "ok";
   stub.calls.length = 0;
 });
@@ -73,16 +84,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Imports must be dynamic so DATA_DIR is set before the DB layer loads.
-const originalDataDir = process.env.DATA_DIR;
-let GET;
-let createProviderConnection;
-
 beforeAll(async () => {
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "9router-zed-live-"));
   vi.resetModules();
   ({ GET } = await import("@/app/api/providers/[id]/models/route.js"));
-  ({ createProviderConnection } = await import("@/models/index.js"));
+  ({ createProviderConnection, deleteProviderConnectionsByProvider } = await import("@/models/index.js"));
 });
 
 afterAll(() => {

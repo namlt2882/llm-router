@@ -126,10 +126,10 @@ describe("Image usage persistence", () => {
 
   it("counts multiple images from a local provider as one request", async () => {
     fetch.mockResolvedValueOnce(Response.json({ images: [image, image] }));
-    const result = await generate("sdwebui/local");
+    const result = await generate("sdwebui/stable-diffusion-v1-5");
     expect((await result.json()).data).toHaveLength(2);
     expect(mocks.saveRequestUsage).toHaveBeenCalledExactlyOnceWith({
-      provider: "sdwebui", model: "local", apiKey: "client-key", endpoint, tokens: {}, status: "success",
+      provider: "sdwebui", model: "stable-diffusion-v1-5", apiKey: "client-key", endpoint, tokens: {}, status: "success",
     });
   });
 

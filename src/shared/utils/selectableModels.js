@@ -21,6 +21,7 @@ import {
   getProviderAlias,
 } from "@/shared/constants/providers";
 import { getDeactivatedProviderIds } from "@/shared/utils/connectionStatus";
+import { modelServesSystemone } from "@/shared/utils/systemonePicker";
 
 // Provider order: OAuth first, then Free Tier, then API Key (matches dashboard/providers)
 export const PROVIDER_ORDER = [
@@ -158,12 +159,19 @@ export function buildStandardProviderModels({ alias, hardcodedModels, customMode
     ...aliasModels,
     ...registeredModels,
   ];
-  const seen = new Set();
-  const unique = merged.filter((m) => {
-    if (seen.has(m.value)) return false;
-    seen.add(m.value);
-    return true;
-  });
+  const unique = [];
+  const indexByValue = new Map();
+  for (const m of merged) {
+    const existing = indexByValue.get(m.value);
+    if (existing === undefined) {
+      indexByValue.set(m.value, unique.length);
+      unique.push(m);
+    } else if (kindFilter === "systemone" && getModelKind(m) === kindFilter && getModelKind(unique[existing]) !== kindFilter) {
+      // The systemone picker accepts both native and shimmed text rows; a
+      // typed registration sharing an id with an untyped row is the specific one.
+      unique[existing] = m;
+    }
+  }
 
   if (kindFilter) return unique;
   // A custom typed model (for example imageToText) may also be a valid chat target.
@@ -228,7 +236,8 @@ export function buildModelGroups({
     // Image additionally requires the registry to declare the row image-capable:
     // a provider with a `serviceKinds` badge but no image rows offered every chat
     // model in the image picker (the measured complaint).
-    if (kindFilter === "image") return models.filter((m) => m.isPlaceholder || (getModelKind(m) === kindFilter && isImageCapable(providerId, m.id)));
+    if (kindFilter === "image") return models.filter((m) => m.isPlaceholder || (getModelKind(m) === kindFilter && (m.isCustom || isImageCapable(providerId, m.id))));
+    if (kindFilter === "systemone") return models.filter((m) => !m.isPlaceholder && modelServesSystemone(getModelKind(m)));
     return models.filter((m) => m.isPlaceholder || getModelKind(m) === kindFilter);
   };
 

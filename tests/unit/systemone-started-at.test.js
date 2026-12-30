@@ -35,6 +35,7 @@ vi.mock("open-sse/handlers/systemoneCore.js", () => ({
     await new Promise((r) => setTimeout(r, 15));
     return { success: true, response: new Response("{}"), usage: { prompt_tokens: 10, completion_tokens: 5 } };
   },
+  validateSystemonePayload: () => null,
 }));
 
 const { handleSystemone } = await import("../../src/sse/handlers/systemone.js");

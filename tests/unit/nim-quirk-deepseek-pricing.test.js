@@ -40,13 +40,14 @@ describe("NVIDIA NIM quirks and DeepSeek V4 Pro pricing", () => {
     expect(otherTransformed.chat_template_kwargs).toBeUndefined();
   });
 
-  it("uses exact 5-key pricing schema for deepseek-v4-pro", () => {
+  it("uses fork DeepSeek V4 Pro pricing with the off-peak schedule", () => {
     expect(MODEL_PRICING["deepseek-v4-pro"]).toEqual({
-      input: 0.66,
-      output: 1.98,
-      cached: 0.022,
-      reasoning: 1.98,
-      cache_creation: 0.66,
+      input: 1.32,
+      output: 3.96,
+      cached: 0.044,
+      reasoning: 3.96,
+      cache_creation: 1.32,
+      offPeak: { schedule: "deepseek", factor: 0.5 },
     });
   });
 });

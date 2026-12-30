@@ -78,7 +78,6 @@ export async function handleImageGenerationCore({
       HTTP_STATUS.BAD_REQUEST,
       `Provider '${provider}' cannot generate images for model '${model}'`
     );
->>>>>>> 92491109 (feat(images): one capability predicate gates image combos and /v1/models)
   }
 
   // Executor-delegating adapters: skip manual URL/headers/body, use the proven executor flow

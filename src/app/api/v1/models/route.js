@@ -783,7 +783,6 @@ export async function buildModelsList(kindFilter, options = {}) {
         if (kind === "image" && isImageCapable(providerId, modelId)) {
           model.capabilities = { ...(model.capabilities || {}), imageOutput: true };
         }
-        }
         // Token limits under the snake_case names the OpenAI/OpenRouter
         // convention uses. `capabilities.contextWindow` is camelCase and nested,
         // so clients matching context_length find nothing, fall back to guessing

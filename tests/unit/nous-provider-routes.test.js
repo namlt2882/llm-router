@@ -43,6 +43,16 @@ vi.mock("@/lib/network/proxyTest", () => ({
   testProxyUrl: mocks.testProxyUrl,
 }));
 
+vi.mock("@/lib/modelCatalog/sync.js", async () => {
+  const { discoverConnectionModels } = await import("../../src/lib/modelCatalog/discovery.js");
+  return {
+    getProviderCatalog: async () => {
+      const connection = await mocks.getProviderConnectionByIdFromModels("nous-connection");
+      return connection ? discoverConnectionModels(connection) : { models: [] };
+    },
+  };
+});
+
 const originalFetch = global.fetch;
 const { POST: validateProvider } = await import("../../src/app/api/providers/validate/route.js");
 const { testSingleConnection } = await import("../../src/app/api/providers/[id]/test/testUtils.js");
