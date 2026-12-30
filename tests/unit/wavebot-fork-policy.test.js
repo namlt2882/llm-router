@@ -12,14 +12,10 @@ const endpointPage = readFileSync(
 );
 
 describe("WaveBot fork policy", () => {
-  // /v1 is reachable only from the WaveBot compose network, whose single
-  // client (the dashboard) performs all plan admission itself — quota,
-  // concurrency and model unlock happen before a turn ever reaches the
-  // router. A shared API key would be a second, weaker credential beside
-  // that boundary, so the fork defaults it off (owner decision 2026-11-14,
-  // overriding the original `requireApiKey: true` design line).
-  it("does not require an API key by default", () => {
-    expect(mergeWithDefaults({}).requireApiKey).toBe(false);
+  // The router serves public clients too, so /v1 requires an API key by default.
+  // WaveBot sends its own key via WAVEBOT_FORK_API_KEY (revised 2026-12-30).
+  it("requires an API key by default", () => {
+    expect(mergeWithDefaults({}).requireApiKey).toBe(true);
   });
 
   // The Endpoint page's exposure tools publish the endpoint beyond the

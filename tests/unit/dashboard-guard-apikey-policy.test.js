@@ -1,9 +1,7 @@
-// Fork policy: `requireApiKey: false` must open /v1 at the PROXY layer too,
-// not only inside the route handlers. The WaveBot dashboard is the one client;
-// its server-side calls arrive from a container peer (not loopback, no CLI
-// token, no API key) — stock upstream refuses those with
-// "API key required for remote API access" regardless of the route-level
-// setting, which is exactly the key the fork is removing.
+// Fork policy: a stored `requireApiKey: false` opens /v1 at the PROXY layer,
+// while the default/missing setting, an unreadable settings row and a
+// proxied loopback request all stay closed. There is no env override —
+// WaveBot authenticates with its own API key.
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -34,15 +32,15 @@ vi.mock("@/lib/auth/dashboardSession", () => ({
   verifyDashboardAuthToken: mocks.verifyDashboardAuthToken,
 }));
 
-const { proxy } = await import("../../src/dashboardGuard.js");
+const { proxy, __test__ } = await import("../../src/dashboardGuard.js");
 
 // Host is not loopback and there is no trusted-peer header: a remote peer,
 // which is what every WaveBot container-to-container call looks like.
-function request(urlPath) {
+function request(urlPath, headers = {}) {
   const u = new URL(`http://router.test${urlPath}`);
   return {
     nextUrl: { pathname: u.pathname, searchParams: u.searchParams },
-    headers: new Headers({ host: "router.test" }),
+    headers: new Headers({ host: "router.test", ...headers }),
     cookies: { get: vi.fn(() => undefined) },
     url: `http://router.test${urlPath}`,
   };
@@ -65,12 +63,14 @@ describe("proxy honors the fork's requireApiKey:false for /v1", () => {
     await expect(proxy(request("/v1/chat/completions"))).resolves.toBe(mocks.nextResponse);
   });
 
-  it("still demands a key when requireApiKey is true or unreadable", async () => {
-    mocks.getSettings.mockResolvedValue({ requireApiKey: true, requireLogin: true });
-    await expect(proxy(request("/v1/models"))).resolves.toEqual({
-      status: 401,
-      body: { error: "API key required for remote API access" },
-    });
+  it("demands a key when requireApiKey is true, missing or unreadable", async () => {
+    for (const settings of [{ requireApiKey: true }, {}, null]) {
+      mocks.getSettings.mockResolvedValue(settings);
+      await expect(proxy(request("/v1/models"))).resolves.toEqual({
+        status: 401,
+        body: { error: "API key required for remote API access" },
+      });
+    }
     // DB failure: fall through to stock behavior, never open by accident.
     mocks.getSettings.mockRejectedValue(new Error("db down"));
     await expect(proxy(request("/v1/models"))).resolves.toEqual({
@@ -79,36 +79,28 @@ describe("proxy honors the fork's requireApiKey:false for /v1", () => {
     });
   });
 
-  // The prod proxy bundle may be unable to read settings at all (the 401 that
-  // reached WaveBot on 2026-11-15 with an empty settings table — the same
-  // code serves dev fine only because NODE_ENV=development carries a host
-  // header fallback the production runtime does not). The compose stack then
-  // declares the topology itself: LLM_ROUTER_REQUIRE_API_KEY=false opens the
-  // gate the way the stored setting would, even when the read below throws.
-  it("opens on LLM_ROUTER_REQUIRE_API_KEY=false even when settings are unreadable", async () => {
-    vi.stubEnv("LLM_ROUTER_REQUIRE_API_KEY", "false");
-    mocks.getSettings.mockRejectedValue(new Error("db down"));
-    await expect(proxy(request("/v1/models"))).resolves.toBe(mocks.nextResponse);
-    await expect(proxy(request("/v1/chat/completions"))).resolves.toBe(mocks.nextResponse);
+  it("accepts a valid API key when required", async () => {
+    mocks.getSettings.mockResolvedValue({ requireApiKey: true, requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(true);
+    await expect(
+      proxy(request("/v1/models", { authorization: "Bearer sk-test" }))
+    ).resolves.toBe(mocks.nextResponse);
   });
 
-  it("lets the env declaration win over a stored requireApiKey:true", async () => {
+  it("ignores LLM_ROUTER_REQUIRE_API_KEY=false", async () => {
     vi.stubEnv("LLM_ROUTER_REQUIRE_API_KEY", "false");
     mocks.getSettings.mockResolvedValue({ requireApiKey: true, requireLogin: true });
-    await expect(proxy(request("/v1/models"))).resolves.toBe(mocks.nextResponse);
+    await expect(proxy(request("/v1/models"))).resolves.toEqual({
+      status: 401,
+      body: { error: "API key required for remote API access" },
+    });
   });
 
-  it("keeps the gate shut for other env values", async () => {
-    vi.stubEnv("LLM_ROUTER_REQUIRE_API_KEY", "true");
-    mocks.getSettings.mockRejectedValue(new Error("db down"));
-    await expect(proxy(request("/v1/models"))).resolves.toEqual({
-      status: 401,
-      body: { error: "API key required for remote API access" },
-    });
-    vi.stubEnv("LLM_ROUTER_REQUIRE_API_KEY", "");
-    await expect(proxy(request("/v1/models"))).resolves.toEqual({
-      status: 401,
-      body: { error: "API key required for remote API access" },
-    });
+  it("treats a proxy-forwarded loopback request as remote", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const headers = new Headers({ host: "localhost" });
+    expect(__test__.isLocalRequest({ headers })).toBe(true);
+    headers.set("x-9r-via-proxy", "1");
+    expect(__test__.isLocalRequest({ headers })).toBe(false);
   });
 });

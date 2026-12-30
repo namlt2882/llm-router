@@ -27,11 +27,10 @@ const DEFAULT_SETTINGS = {
     videoInput: { enabled: false, roundRobin: false, models: [] },
   },
   requireLogin: true,
-  // Fork patch: `/v1` serves one trusted client (the WaveBot dashboard, which
-  // does all plan admission itself) inside the compose network — no shared API
-  // key beside that boundary. Owner decision 2026-11-14, overriding the
-  // original `requireApiKey: true` design; docs/wavebot-patches.md.
-  requireApiKey: false,
+  // Fork patch #16 (revised 2026-12-30): the router serves public clients, so
+  // /v1 requires an API key by default. WaveBot sends its own key via
+  // WAVEBOT_FORK_API_KEY. docs/wavebot-patches.md.
+  requireApiKey: true,
   tunnelDashboardAccess: true,
   authMode: "password",
   ssoType: "oidc",
