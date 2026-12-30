@@ -1,10 +1,7 @@
 /**
- * WaveBot fork policy (docs/wavebot-patches.md): the router has exactly one
- * trusted client — the WaveBot deployment on the same compose network, which
- * performs all plan admission itself. `/v1` stays inside that network and the
- * dashboard is ticket-only, so the Endpoint page's exposure tools (Cloudflare
- * Tunnel, Tailscale) and the API-key manager have no role here: a tunnel would
- * publish the keyless `/v1` beyond the compose network. Flip to `true` only
- * when deploying 9Router standalone.
+ * WaveBot fork policy (docs/wavebot-patches.md): Tunnel/Tailscale publish the
+ * endpoint beyond the compose network, so they stay hidden. The API Keys card
+ * is visible because /v1 requires an API key (revised 2026-12-30).
  */
-export const SHOW_EXPOSURE_UI = false;
+export const SHOW_TUNNEL_UI = false;
+export const SHOW_API_KEYS_UI = true;
