@@ -384,28 +384,42 @@ export function estimateOutputTokens(contentLength) {
 }
 
 /**
- * Format usage object based on target format
+ * Format raw (unbuffered) usage object based on target format. This is the shape
+ * stored on the usage row and billed (no BUFFER_TOKENS added).
+ * @param {number} inputTokens - Input/prompt tokens
+ * @param {number} outputTokens - Output/completion tokens
+ * @param {string} targetFormat - Target format from FORMATS
+ */
+export function formatRawUsage(inputTokens, outputTokens, targetFormat) {
+  // Claude format uses input_tokens/output_tokens
+  if (targetFormat === FORMATS.CLAUDE) {
+    return {
+      input_tokens: inputTokens,
+      output_tokens: outputTokens,
+      estimated: true
+    };
+  }
+
+  // Default: OpenAI format (works for openai, gemini, responses, etc.)
+  return {
+    prompt_tokens: inputTokens,
+    completion_tokens: outputTokens,
+    total_tokens: inputTokens + outputTokens,
+    estimated: true
+  };
+}
+
+/**
+ * Format the client-facing usage object: raw usage plus the context-safety buffer.
+ * Every usage event the router emits to a client (finish chunk, trailing usage
+ * chunk, translated event, non-stream body) carries this buffer exactly once, so
+ * the budget's withoutBuffer() inverts it exactly.
  * @param {number} inputTokens - Input/prompt tokens
  * @param {number} outputTokens - Output/completion tokens
  * @param {string} targetFormat - Target format from FORMATS
  */
 export function formatUsage(inputTokens, outputTokens, targetFormat) {
-  // Claude format uses input_tokens/output_tokens
-  if (targetFormat === FORMATS.CLAUDE) {
-    return addBufferToUsage({ 
-      input_tokens: inputTokens, 
-      output_tokens: outputTokens, 
-      estimated: true 
-    });
-  }
-
-  // Default: OpenAI format (works for openai, gemini, responses, etc.)
-  return addBufferToUsage({
-    prompt_tokens: inputTokens,
-    completion_tokens: outputTokens,
-    total_tokens: inputTokens + outputTokens,
-    estimated: true
-  });
+  return addBufferToUsage(formatRawUsage(inputTokens, outputTokens, targetFormat));
 }
 
 /**
@@ -416,6 +430,15 @@ export function formatUsage(inputTokens, outputTokens, targetFormat) {
  */
 export function estimateUsage(body, contentLength, targetFormat = FORMATS.OPENAI) {
   return formatUsage(
+    estimateInputTokens(body),
+    estimateOutputTokens(contentLength),
+    targetFormat
+  );
+}
+
+/** Raw (unbuffered) estimate: the basis recorded on the usage row and billed. */
+export function estimateRawUsage(body, contentLength, targetFormat = FORMATS.OPENAI) {
+  return formatRawUsage(
     estimateInputTokens(body),
     estimateOutputTokens(contentLength),
     targetFormat

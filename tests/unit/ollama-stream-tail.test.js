@@ -54,7 +54,9 @@ describe("Ollama NDJSON stream: the tail left in the line buffer", () => {
     const out = await runOllamaStream([chunk("hello"), chunk("", true)].join("\n"));
     const last = deltas(out).at(-1);
     expect(last.choices[0].finish_reason).toBe("stop");
-    expect(last.usage).toEqual({ prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 });
+    // Client-facing usage carries the router buffer (+2000) on input/total; the
+    // raw 11/7 is what usagehistory and the charge use.
+    expect(last.usage).toEqual({ prompt_tokens: 2011, completion_tokens: 7, total_tokens: 2018 });
   });
 
   it("is unchanged when every line is newline-terminated", async () => {
@@ -62,7 +64,7 @@ describe("Ollama NDJSON stream: the tail left in the line buffer", () => {
     const parsed = deltas(out);
     expect(parsed.map((c) => c.choices?.[0]?.delta?.content || "").join("")).toBe("hello world");
     expect(parsed.at(-1).choices[0].finish_reason).toBe("stop");
-    expect(parsed.at(-1).usage.total_tokens).toBe(18);
+    expect(parsed.at(-1).usage.total_tokens).toBe(2018);
   });
 });
 
