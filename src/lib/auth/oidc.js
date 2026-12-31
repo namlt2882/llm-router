@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { getSettings } from "@/lib/localDb";
+import { getOidcProvider, LEGACY_PROVIDER_ID } from "@/lib/auth/oidcProviders.js";
 
 export const OIDC_COOKIE_NAMES = {
   state: "oidc_state",
@@ -40,25 +40,22 @@ export function getPublicOrigin(request) {
   return trimTrailingSlashes(new URL(request.url).origin);
 }
 
-export function isOidcConfigured(settings) {
-  return !!(
-    trimTrailingSlashes(settings?.oidcIssuerUrl) &&
-    (settings?.oidcClientId || "").trim() &&
-    (settings?.oidcClientSecret || "").trim()
-  );
-}
+export { isOidcConfigured } from "@/lib/auth/oidcProviders.js";
 
-export async function getOidcRuntimeConfig() {
-  const settings = await getSettings();
-  if (!["oidc", "both"].includes(settings.authMode) || !isOidcConfigured(settings)) return null;
-
-  const issuerUrl = trimTrailingSlashes(settings.oidcIssuerUrl);
+/** Resolves one configured provider (env WaveBot or legacy DB entry).
+ *  The default id stays "oidc" so /api/auth/oidc/test keeps its old behaviour. */
+export async function getOidcRuntimeConfig(providerId = LEGACY_PROVIDER_ID) {
+  const provider = await getOidcProvider(providerId);
+  if (!provider) return null;
+  const label = provider.loginLabel || provider.label || DEFAULT_LOGIN_LABEL;
   return {
-    issuerUrl,
-    clientId: settings.oidcClientId.trim(),
-    clientSecret: settings.oidcClientSecret.trim(),
-    scopes: normalizeScopes(settings.oidcScopes),
-    loginLabel: (settings.oidcLoginLabel || DEFAULT_LOGIN_LABEL).trim() || DEFAULT_LOGIN_LABEL,
+    id: provider.id,
+    issuerUrl: provider.issuerUrl,
+    clientId: provider.clientId,
+    clientSecret: provider.clientSecret,
+    scopes: normalizeScopes(provider.scopes),
+    loginLabel: label,
+    requiredPermissions: provider.requiredPermissions || [],
   };
 }
 

@@ -5,6 +5,7 @@ import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
 import { isValidInternalApiKey } from "@/shared/utils/internalApiKey";
 import { assertForkAdmin } from "@/lib/forkAdminAuth";
+import { wavebotOidcConfigured } from "@/lib/auth/oidcProviders";
 
 const CLI_TOKEN_HEADER = "x-9r-cli-token";
 const CLI_TOKEN_SALT = "9r-cli-auth";
@@ -179,10 +180,11 @@ async function loadSettings() {
   }
 }
 
-// Fork patch #2: with WAVEBOT_AUTH_URL set the ticket is the only door, so the
-// stock "require login" toggle must not be able to open the router.
+// Fork patch #2/#14: with the WaveBot OIDC provider configured (patch 44),
+// the WaveBot admin login is the only door, so the stock "require login"
+// toggle must not be able to open the router.
 function loginOptional(settings) {
-  if ((process.env.WAVEBOT_AUTH_URL ?? "").trim()) return false;
+  if (wavebotOidcConfigured()) return false;
   return settings?.requireLogin === false;
 }
 
@@ -202,6 +204,7 @@ function isPublicApi(pathname) {
 export { isAuthenticated };
 
 export const __test__ = {
+  loginOptional,
   isLocalRequest,
   isPublicLlmApi,
   extractApiKey,
@@ -211,11 +214,6 @@ export const __test__ = {
 
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
-
-  // Fork patch #2: the ticket exchange is how a session is MINTED, so it is the
-  // one /dashboard path that must pass without one. Everything else under
-  // /dashboard keeps the cookie requirement below, unchanged.
-  if (pathname === "/dashboard/auth/ticket") return NextResponse.next();
 
   // Local-only gate for spawn-capable / host-secret routes.
   if (LOCAL_ONLY_PATHS.some((p) => pathname.startsWith(p))) {

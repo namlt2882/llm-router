@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { setDashboardAuthCookie } from "@/lib/auth/dashboardSession";
 import { isOidcConfigured } from "@/lib/auth/oidc";
+import { wavebotOidcConfigured } from "@/lib/auth/oidcProviders";
 import { isSamlConfigured } from "@/lib/auth/saml.js";
 import { checkLock, recordFail, recordSuccess, getClientIp } from "@/lib/auth/loginLimiter";
 import { isLocalRequest } from "@/dashboardGuard";
@@ -19,10 +20,10 @@ function isTunnelRequest(request, settings) {
 }
 
 export async function POST(request) {
-  // Fork patch #3: in WaveBot mode the ticket is the only door. Refusing here
-  // (rather than in the page) keeps this true even for a client that posts
-  // the form directly.
-  if ((process.env.WAVEBOT_AUTH_URL ?? "").trim()) {
+  // Fork patch #3: in WaveBot OIDC mode the WaveBot provider is the only door.
+  // Refusing here (rather than in the page) keeps this true even for a client
+  // that posts the form directly.
+  if (wavebotOidcConfigured()) {
     return NextResponse.json(
       { error: "wavebot_auth_required" },
       { status: 403, headers: NO_STORE_HEADERS },

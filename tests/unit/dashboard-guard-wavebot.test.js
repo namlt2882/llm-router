@@ -1,7 +1,6 @@
-// The WaveBot ticket exchange route is the one dashboard path reachable
-// without a cookie — it is what MINTs the cookie. These tests pin both halves:
-// the exchange route gets through, and every other dashboard path still
-// redirects to /login exactly as before.
+// WaveBot OIDC mode replaces the old ticket exchange: the router's own login
+// page starts the OIDC flow, so no /dashboard path is exempt from the cookie
+// gate any more. `WAVEBOT_OIDC_*` set also pins `requireLogin=false` shut.
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -56,11 +55,21 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("WaveBot ticket mode guard", () => {
-  it("lets the exchange route through without a cookie", async () => {
+const WAVEBOT_OIDC_ENV = {
+  WAVEBOT_OIDC_ISSUER_URL: "https://bot.example",
+  WAVEBOT_OIDC_CLIENT_ID: "llm-router",
+  WAVEBOT_OIDC_CLIENT_SECRET: "secret",
+};
+
+function stubWavebotOidc() {
+  for (const [key, value] of Object.entries(WAVEBOT_OIDC_ENV)) vi.stubEnv(key, value);
+}
+
+describe("WaveBot OIDC mode guard", () => {
+  it("redirects the retired ticket path to /login without a cookie", async () => {
     const res = await proxy(request("/dashboard/auth/ticket?ticket=t"));
-    expect(res).toBe(mocks.nextResponse);
-    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(res.status).toBe(307);
+    expect(String(res.url)).toContain("/login");
   });
 
   it("still redirects an unauthenticated dashboard visit to /login", async () => {
@@ -70,30 +79,30 @@ describe("WaveBot ticket mode guard", () => {
   });
 
   it("publishes the auth mode route", async () => {
-    vi.stubEnv("WAVEBOT_AUTH_URL", "");
+    vi.stubEnv("WAVEBOT_OIDC_ISSUER_URL", "");
     const res = await proxy(request("/api/auth/mode"));
     expect(res).toBe(mocks.nextResponse);
   });
 });
 
-describe("requireLogin=false does not open a ticket-gated router", () => {
+describe("requireLogin=false does not open a WaveBot-OIDC-gated router", () => {
   beforeEach(() => mocks.getSettings.mockResolvedValue({ requireLogin: false }));
 
   it("still sends an unauthenticated /dashboard visit to /login in WaveBot mode", async () => {
-    vi.stubEnv("WAVEBOT_AUTH_URL", "http://wavebot.test");
+    stubWavebotOidc();
     const res = await proxy(request("/dashboard"));
     expect(res.status).toBe(307);
     expect(String(res.url)).toContain("/login");
   });
 
   it("still refuses an unauthenticated provider API call in WaveBot mode", async () => {
-    vi.stubEnv("WAVEBOT_AUTH_URL", "http://wavebot.test");
+    stubWavebotOidc();
     const res = await proxy(request("/api/providers"));
     expect(res.status).toBe(401);
   });
 
   it("keeps stock behaviour outside WaveBot mode (the toggle still works)", async () => {
-    vi.stubEnv("WAVEBOT_AUTH_URL", "");
+    vi.stubEnv("WAVEBOT_OIDC_ISSUER_URL", "");
     expect(await proxy(request("/dashboard"))).toBe(mocks.nextResponse);
   });
 });

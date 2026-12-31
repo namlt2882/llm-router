@@ -13,9 +13,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [hasPassword, setHasPassword] = useState(null);
   const [authMode, setAuthMode] = useState("password");
-  // Fork patch #3: true when WAVEBOT_AUTH_URL is set — the ticket exchange is
-  // then the only door, and a password form here would only be refused.
+  // Fork patch #3/44: WaveBot OIDC provider configured — the provider buttons
+  // are the only door, and a password form here would only be refused.
   const [wavebot, setWavebot] = useState(false);
+  const [providers, setProviders] = useState([]);
   const [ssoType, setSsoType] = useState("oidc");
   const [oidcConfigured, setOidcConfigured] = useState(false);
   const [oidcLoginLabel, setOidcLoginLabel] = useState("Sign in with OIDC");
@@ -39,10 +40,13 @@ export default function LoginPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (cancelled) return;
-        if (d) setWavebot(d.wavebot === true);
+        if (d) {
+          setWavebot(d.wavebot === true);
+          if (Array.isArray(d.providers) && d.providers.length > 0) setProviders(d.providers);
+        }
         const params = new URLSearchParams(window.location.search);
-        if (params.get("error") === "wavebot_ticket") {
-          setError("WaveBot sign-in failed. Open the router again from WaveBot (Settings → LLM router).");
+        if (params.get("error") === "not_authorized") {
+          setError("Your account does not have permission to use this router.");
         }
       })
       .catch(() => {});
@@ -72,6 +76,8 @@ export default function LoginPage() {
           setSsoType(data.ssoType || "oidc");
           setOidcConfigured(data.oidcConfigured === true);
           setOidcLoginLabel(data.oidcLoginLabel || "Sign in with OIDC");
+          if (Array.isArray(data.providers) && data.providers.length > 0) setProviders(data.providers);
+          if (data.wavebot === true) setWavebot(true);
           setSamlConfigured(data.samlConfigured === true);
           setSamlLoginLabel(data.samlLoginLabel || "Sign in with SAML SSO");
         } else {
@@ -143,8 +149,8 @@ export default function LoginPage() {
     }
   };
 
-  const handleOidcLogin = () => {
-    window.location.href = "/api/auth/oidc/start";
+  const handleOidcLogin = (providerId) => {
+    window.location.href = `/api/auth/oidc/start?provider=${encodeURIComponent(providerId)}`;
   };
 
   const handleSamlLogin = () => {
@@ -154,11 +160,18 @@ export default function LoginPage() {
   const isSsoEnabled = ["sso", "oidc", "saml", "both"].includes(authMode);
   const activeSsoType = ssoType || (authMode === "saml" ? "saml" : "oidc");
 
-  const samlAvailable = isSsoEnabled && activeSsoType === "saml" && samlConfigured;
-  const oidcAvailable = isSsoEnabled && activeSsoType === "oidc" && oidcConfigured;
+  const samlAvailable = !wavebot && isSsoEnabled && activeSsoType === "saml" && samlConfigured;
+  // Provider buttons come from the server's provider registry: the WaveBot
+  // entry is always shown; the legacy DB "oidc" entry keeps its old gate.
+  const oidcProviders = (providers || []).filter((p) => {
+    if (p.id === "wavebot") return true;
+    return isSsoEnabled && activeSsoType === "oidc";
+  });
+  const oidcAvailable = oidcProviders.length > 0;
   const ssoAvailable = samlAvailable || oidcAvailable;
 
-  const passwordAvailable = authMode === "password" || authMode === "both" || !ssoAvailable;
+  const passwordAvailable =
+    !wavebot && (authMode === "password" || authMode === "both" || !ssoAvailable);
 
   // Show loading state while checking password
   if (hasPassword === null) {
@@ -167,32 +180,6 @@ export default function LoginPage() {
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
           <p className="text-text-muted mt-4">Loading...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Fork patch #3: WaveBot mode replaces the whole form. The ticket route is
-  // the only way in, and telling the operator that beats a password box that
-  // always answers `wavebot_auth_required`.
-  if (wavebot) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-bg p-4 relative overflow-hidden">
-        <div className="landing-grid absolute inset-0 pointer-events-none" aria-hidden="true" />
-        <div className="relative z-10 w-full max-w-md">
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-primary mb-2">9Router</h1>
-            <p className="text-text-muted">Sign in through WaveBot</p>
-          </div>
-          <Card>
-            <div className="flex flex-col gap-4">
-              <p className="text-sm text-text-muted">
-                This router is managed by WaveBot. Open it from WaveBot under
-                Settings &rarr; LLM router; the button there signs you in.
-              </p>
-              {error && <p className="text-xs text-red-500">{error}</p>}
-            </div>
-          </Card>
         </div>
       </div>
     );
@@ -207,7 +194,7 @@ export default function LoginPage() {
             {samlAvailable
               ? "Sign in with SAML 2.0 Single Sign-On"
               : oidcAvailable
-              ? "Sign in with your OIDC provider to access the dashboard"
+              ? "Sign in with your provider to access the dashboard"
               : "Enter your password to access the dashboard"}
           </p>
         </div>
@@ -241,11 +228,17 @@ export default function LoginPage() {
               </Button>
             )}
 
-            {oidcAvailable && (
-              <Button type="button" variant={passwordAvailable ? "secondary" : "primary"} className="w-full" onClick={handleOidcLogin}>
-                {oidcLoginLabel}
+            {oidcProviders.map((provider) => (
+              <Button
+                key={provider.id}
+                type="button"
+                variant={passwordAvailable ? "secondary" : "primary"}
+                className="w-full"
+                onClick={() => handleOidcLogin(provider.id)}
+              >
+                {provider.label || oidcLoginLabel}
               </Button>
-            )}
+            ))}
 
             {ssoAvailable && passwordAvailable && <div className="h-px bg-border/60" />}
 

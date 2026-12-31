@@ -6,14 +6,18 @@ import {
   createOidcState,
   createPkcePair,
   fetchOidcDiscovery,
-  getOidcRuntimeConfig,
   getPublicOrigin,
 } from "@/lib/auth/oidc";
+import { getOidcProviders } from "@/lib/auth/oidcProviders";
 import { shouldUseSecureCookie } from "@/lib/auth/dashboardSession";
 
 export async function GET(request) {
   try {
-    const config = await getOidcRuntimeConfig();
+    const providers = await getOidcProviders();
+    const requested = new URL(request.url).searchParams.get("provider");
+    const config = requested
+      ? providers.find((p) => p.id === requested) || null
+      : providers[0] || null;
     if (!config) {
       return NextResponse.redirect(new URL("/login?error=oidc_not_configured", getPublicOrigin(request)));
     }
@@ -44,6 +48,7 @@ export async function GET(request) {
     cookieStore.set("oidc_state", state, baseOptions);
     cookieStore.set("oidc_nonce", nonce, baseOptions);
     cookieStore.set("oidc_code_verifier", verifier, baseOptions);
+    cookieStore.set("oidc_provider", config.id, baseOptions);
 
     return NextResponse.redirect(authUrl);
   } catch (error) {
