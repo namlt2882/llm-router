@@ -3,6 +3,7 @@ import { getSettings, validateApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
+import { isValidInternalApiKey } from "@/shared/utils/internalApiKey";
 import { assertForkAdmin } from "@/lib/forkAdminAuth";
 
 const CLI_TOKEN_HEADER = "x-9r-cli-token";
@@ -137,6 +138,9 @@ function extractApiKey(request) {
 async function hasValidApiKey(request) {
   const apiKey = extractApiKey(request);
   if (!apiKey) return false;
+  // Fork patch #43: an env-provided internal key authenticates the public LLM API
+  // without a DB apiKeys row, so the Endpoint UI can never delete it.
+  if (isValidInternalApiKey(apiKey)) return true;
   return await validateApiKey(apiKey);
 }
 

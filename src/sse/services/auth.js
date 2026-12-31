@@ -28,6 +28,8 @@ import * as log from "../utils/logger.js";
 import { handleLiveQuotaError } from "./quotaCollapse.js";
 // Fork patch #19: combo-scoped fanout — per-account budgets + headroom ranking.
 import { parseFanoutCtx, effectiveFanoutBudget, rankFanout, keylessLaneLimit } from "./fanoutBudget.js";
+// Fork patch #43: env-provided internal key for the public LLM API.
+import { isValidInternalApiKey } from "@/shared/utils/internalApiKey";
 
 // Providers whose usage endpoint can prove an upstream rate limit was reset early.
 const RATE_LIMIT_RECOVERY = {
@@ -675,5 +677,6 @@ export function extractApiKey(request) {
  */
 export async function isValidApiKey(apiKey) {
   if (!apiKey) return false;
+  if (isValidInternalApiKey(apiKey)) return true;
   return await validateApiKey(apiKey);
 }

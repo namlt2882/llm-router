@@ -103,4 +103,26 @@ describe("proxy honors the fork's requireApiKey:false for /v1", () => {
     headers.set("x-9r-via-proxy", "1");
     expect(__test__.isLocalRequest({ headers })).toBe(false);
   });
+
+  it("accepts the env internal key on /v1 while still requiring keys otherwise", async () => {
+    vi.stubEnv("WAVEBOT_FORK_API_KEY", "internal-router-secret");
+    mocks.getSettings.mockResolvedValue({ requireApiKey: true, requireLogin: true });
+    await expect(
+      proxy(request("/v1/models", { authorization: "Bearer internal-router-secret" }))
+    ).resolves.toBe(mocks.nextResponse);
+    await expect(
+      proxy(request("/v1/chat/completions", { authorization: "Bearer internal-router-secret" }))
+    ).resolves.toBe(mocks.nextResponse);
+    await expect(
+      proxy(request("/v1/models", { authorization: "Bearer wrong-secret" }))
+    ).resolves.toEqual({ status: 401, body: { error: "API key required for remote API access" } });
+  });
+
+  it("never lets the env internal key into the admin API", async () => {
+    vi.stubEnv("WAVEBOT_FORK_API_KEY", "internal-router-secret");
+    mocks.getSettings.mockResolvedValue({ requireApiKey: true, requireLogin: true });
+    await expect(
+      proxy(request("/api/keys", { authorization: "Bearer internal-router-secret" }))
+    ).resolves.toEqual({ status: 401, body: { error: "Unauthorized" } });
+  });
 });
