@@ -13,6 +13,9 @@
  */
 import registry from "open-sse/providers/registry/index.js";
 import { getExecutor, hasSpecializedExecutor } from "open-sse/executors/index.js";
+import { translateRequest } from "open-sse/translator/index.js";
+import { FORMATS } from "open-sse/translator/formats.js";
+import { getTargetFormat } from "open-sse/services/provider.js";
 import { classifyProbeError } from "./classifyError.js";
 
 /**
@@ -181,10 +184,27 @@ export function makeExecutorDispatch({ probeTimeoutMs = 15000 } = {}) {
     const credentials = connection?.apiKey || connection?.accessToken
       ? { apiKey: connection.apiKey, accessToken: connection.accessToken, connectionId: connection.id }
       : {};
+    // The executor expects the provider's OWN request shape, exactly as live
+    // chatCore hands it (after translateRequest from the client format). A raw
+    // OpenAI body reaches providers like commandcode as a 400 missing
+    // params/config/memory — the probe must mirror the live translate step.
+    let targetFormat = FORMATS.OPENAI;
+    try {
+      targetFormat = getTargetFormat(provider, credentials) || FORMATS.OPENAI;
+    } catch {
+      // A provider unknown to the registry (or a partial registry in tests)
+      // has no transport config; the raw OpenAI body is the safe default.
+    }
+    let body = { model, messages: [{ role: "user", content: "hi" }], max_tokens: 8, stream: true };
+    if (targetFormat && targetFormat !== FORMATS.OPENAI) {
+      const translated = translateRequest(FORMATS.OPENAI, targetFormat, model, body, true, credentials, provider);
+      if (!translated) return { ok: false, status: null, bodyText: `probe request translation failed: openai → ${targetFormat}` };
+      body = translated;
+    }
     try {
       const { response } = await executor.execute({
         model,
-        body: { model, messages: [{ role: "user", content: "hi" }], max_tokens: 8, stream: true },
+        body,
         stream: true,
         credentials,
         signal: AbortSignal.timeout(probeTimeoutMs),

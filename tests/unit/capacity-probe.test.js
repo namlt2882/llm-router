@@ -10,6 +10,10 @@ vi.mock("open-sse/providers/registry/index.js", () => ({
       ],
     },
     { id: "nogpt", transports: [{ format: "claude", baseUrl: "https://x/api/messages" }] },
+    {
+      id: "commandcode",
+      transport: { format: "commandcode", baseUrl: "https://api.commandcode.ai/alpha/generate" },
+    },
   ],
 }));
 
@@ -237,16 +241,16 @@ describe("makeDefaultDispatch", () => {
 // impersonating fetch) so the probe measures the lane live traffic uses.
 const executorState = vi.hoisted(() => ({ calls: [], respond: null }));
 vi.mock("open-sse/executors/index.js", () => ({
-  getExecutor: (provider) => (provider === "opencode" || provider === "opencode-go" ? {
+  getExecutor: (provider) => (provider === "opencode" || provider === "opencode-go" || provider === "commandcode" ? {
     execute: async ({ model, body, stream, credentials, signal }) => {
-      executorState.calls.push({ model, stream, hasBody: !!body, hasSignal: !!signal, bareCreds: !credentials || Object.keys(credentials).length === 0, apiKey: credentials?.apiKey });
+      executorState.calls.push({ model, stream, body, hasBody: !!body, hasSignal: !!signal, bareCreds: !credentials || Object.keys(credentials).length === 0, apiKey: credentials?.apiKey });
       const respond = executorState.respond;
       if (respond) return respond();
       const streamBody = { getReader: () => ({ read: async () => ({ done: true }) }) };
       return { response: { ok: true, status: 200, body: streamBody } };
     },
   } : null),
-  hasSpecializedExecutor: (provider) => provider === "opencode" || provider === "opencode-go",
+  hasSpecializedExecutor: (provider) => provider === "opencode" || provider === "opencode-go" || provider === "commandcode",
 }));
 
 describe("makeExecutorDispatch", () => {
@@ -310,5 +314,28 @@ describe("makeExecutorDispatch", () => {
     expect(result).toEqual({ ok: true });
     expect(executorState.calls.length).toBe(1);
     expect(executorState.calls[0].apiKey).toBe("sk-ocg");
+  });
+
+  // Found live 2026-12-31 on prod: the commandcode probe sent the bare OpenAI
+  // body to CommandCodeExecutor, which expects the translated {threadId,
+  // config, params:{messages:[{content:[blocks]}]}} shape. Upstream answered
+  // 400 BAD_REQUEST and the scan recorded reason "throttle", never a budget.
+  it("translates the probe body into the provider format before calling the executor (commandcode)", async () => {
+    const { makeExecutorDispatch } = await import("../../src/lib/fork/capacity/probe.js");
+    executorState.calls.length = 0;
+    const result = await makeExecutorDispatch()({
+      provider: "commandcode",
+      connection: { id: "c-cmc", apiKey: "user_test" },
+      model: "deepseek/deepseek-v4.1-flash",
+    });
+    expect(result).toEqual({ ok: true });
+    const { body, apiKey } = executorState.calls[0];
+    expect(apiKey).toBe("user_test");
+    expect(body.params).toBeDefined();
+    expect(body.params.model).toBe("deepseek/deepseek-v4.1-flash");
+    expect(body.params.messages).toEqual([{ role: "user", content: [{ type: "text", text: "hi" }] }]);
+    expect(body.config).toBeDefined();
+    expect(body.threadId).toBeTruthy();
+    expect(body.messages).toBeUndefined();
   });
 });
