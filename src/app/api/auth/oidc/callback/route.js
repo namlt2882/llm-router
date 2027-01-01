@@ -21,18 +21,19 @@ function clearOidcCookies(cookieStore) {
 
 export async function GET(request) {
   const url = new URL(request.url);
+  const cookieStore = await cookies();
   const error = url.searchParams.get("error");
   if (error) {
+    clearOidcCookies(cookieStore);
     return NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(error)}`, getPublicOrigin(request)));
   }
 
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (!code || !state) {
+    clearOidcCookies(cookieStore);
     return NextResponse.redirect(new URL("/login?error=oidc_missing_code", getPublicOrigin(request)));
   }
-
-  const cookieStore = await cookies();
   const storedState = cookieStore.get("oidc_state")?.value;
   const storedNonce = cookieStore.get("oidc_nonce")?.value;
   const codeVerifier = cookieStore.get("oidc_code_verifier")?.value;

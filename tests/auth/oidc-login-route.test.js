@@ -204,6 +204,41 @@ describe("GET /api/auth/oidc/callback", () => {
     expect(mocks.cookiejar.has("oidc_state")).toBe(false);
   });
 
+  function setFlowCookies(providerId = "wavebot") {
+    mocks.cookiejar.set("oidc_state", "state-1");
+    mocks.cookiejar.set("oidc_nonce", "nonce-1");
+    mocks.cookiejar.set("oidc_code_verifier", "verifier-1");
+    mocks.cookiejar.set("oidc_provider", providerId);
+  }
+
+  function expectFlowCookiesCleared() {
+    expect(mocks.cookiejar.has("oidc_state")).toBe(false);
+    expect(mocks.cookiejar.has("oidc_nonce")).toBe(false);
+    expect(mocks.cookiejar.has("oidc_code_verifier")).toBe(false);
+    expect(mocks.cookiejar.has("oidc_provider")).toBe(false);
+    expect(mocks.cookiejar.has("auth_token")).toBe(false);
+  }
+
+  it("clears the OIDC flow cookies when the provider returns an error", async () => {
+    setFlowCookies();
+    const res = await callbackRoute.GET(
+      makeRequest("/api/auth/oidc/callback?error=access_denied"),
+    );
+    expect(res.status).toBe(307);
+    expect(String(res.url)).toContain("/login?error=access_denied");
+    expectFlowCookiesCleared();
+  });
+
+  it("clears the OIDC flow cookies when code or state is missing", async () => {
+    setFlowCookies();
+    const res = await callbackRoute.GET(
+      makeRequest("/api/auth/oidc/callback?state=state-1"),
+    );
+    expect(res.status).toBe(307);
+    expect(String(res.url)).toContain("/login?error=oidc_missing_code");
+    expectFlowCookiesCleared();
+  });
+
   it("sets the WaveBot auth cookie when system.admin is present", async () => {
     mocks.issuedIdToken = await issueIdToken({ permissions: ["system.admin", "system.inspect"] });
 
