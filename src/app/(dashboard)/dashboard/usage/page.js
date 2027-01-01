@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { RequestLogger, SegmentedControl } from "@/shared/components";
+import { RequestLogger, SegmentedControl, CardSkeleton } from "@/shared/components";
 import UsageStats, { UsagePageSkeleton, UsageStatsSkeleton } from "@/shared/components/UsageStats";
 import RequestDetailsTab from "./components/RequestDetailsTab";
 import ConcurrencyChart from "./components/ConcurrencyChart";
