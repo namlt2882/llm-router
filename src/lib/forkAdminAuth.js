@@ -22,6 +22,10 @@ export async function assertForkAdmin(request) {
   if (expected && auth.startsWith("Bearer ") && safeEqual(auth.slice(7).trim(), expected)) return true;
   const token = sessionCookie(request);
   const session = token ? await getDashboardAuthSession(token) : null;
-  // Password and WaveBot-ticket sessions are admin sessions; an SSO login proves identity, not admin rights.
-  return !!session && !session.oidc && !session.saml;
+  // Password sessions and WaveBot OIDC admin sessions (the callback refused
+  // any id_token without system.admin) are admin sessions; another SSO login
+  // proves identity, not admin rights.
+  if (!session) return false;
+  if (session.oidc) return session.oidcProvider === "wavebot";
+  return !session.saml;
 }

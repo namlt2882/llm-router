@@ -47,7 +47,18 @@ describe("assertForkAdmin", () => {
     expect(await assertForkAdmin(withCookie(await mint()))).toBe(true);
   });
 
-  it("refuses an OIDC session", async () => {
+  it("accepts a WaveBot OIDC admin session (system.admin was checked at callback)", async () => {
+    const { assertForkAdmin, mint } = await load();
+    const req = withCookie(await mint({ via: "oidc", oidc: true, oidcProvider: "wavebot", oidcSub: "x" }));
+    expect(await assertForkAdmin(req)).toBe(true);
+  });
+
+  it("refuses a legacy OIDC session", async () => {
+    const { assertForkAdmin, mint } = await load();
+    expect(await assertForkAdmin(withCookie(await mint({ oidc: true, oidcProvider: "oidc", oidcSub: "x" })))).toBe(false);
+  });
+
+  it("refuses an OIDC session with no provider claim", async () => {
     const { assertForkAdmin, mint } = await load();
     expect(await assertForkAdmin(withCookie(await mint({ oidc: true, oidcSub: "x" })))).toBe(false);
   });
