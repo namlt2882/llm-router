@@ -140,14 +140,14 @@ describe("handleImageGenerationCore", () => {
 
     const result = await handleImageGenerationCore({
       body: { prompt: "A mountain", size: "1024x1024" },
-      modelInfo: { provider: "minimax", model: "minimax-image-01" },
+      modelInfo: { provider: "minimax", model: "MiniMax-H3-Image" },
       credentials: { apiKey: "test-key" },
       log: null,
     });
 
     expect(result.success).toBe(true);
     expect(global.fetch).toHaveBeenCalledWith(
-      "https://api.minimaxi.com/v1/images/generations",
+      "https://api.minimax.io/v1/images/generations",
       expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({

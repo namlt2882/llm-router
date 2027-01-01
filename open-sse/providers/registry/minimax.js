@@ -63,7 +63,7 @@ export default {
     { id: "MiniMax-M2.7", name: "MiniMax M2.7" },
     { id: "MiniMax-M2.5", name: "MiniMax M2.5" },
     { id: "MiniMax-M2.1", name: "MiniMax M2.1" },
-    { id: "minimax-image-01", name: "MiniMax Image 01", params: ["n","size","response_format"], kind: "image" },
+    { id: "MiniMax-H3-Image", name: "MiniMax H3 Image", params: ["n","size","response_format"], kind: "image" },
     { id: "speech-2.8-hd", name: "Speech 2.8 HD", kind: "tts" },
     { id: "speech-2.8-turbo", name: "Speech 2.8 Turbo", kind: "tts" },
     { id: "speech-2.6-hd", name: "Speech 2.6 HD", kind: "tts" },
@@ -78,7 +78,7 @@ export default {
   passthroughModels: true,
   serviceKinds: ["llm","image","imageToText","webSearch","tts"],
   ttsConfig: { baseUrl: "https://api.minimax.io/v1/t2a_v2", authType: "apikey", authHeader: "bearer", format: "minimax-tts" },
-  imageConfig: { baseUrl: "https://api.minimaxi.com/v1/images/generations" },
+  imageConfig: { baseUrl: "https://api.minimax.io/v1/images/generations" },
   searchViaChat: {
     defaultModel: "MiniMax-M2.7",
     endpoint: "https://api.minimaxi.com/v1/text/chatcompletion_v2",
